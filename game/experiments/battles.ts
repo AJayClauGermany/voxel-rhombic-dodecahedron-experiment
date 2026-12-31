@@ -8,13 +8,14 @@ import { Random } from '@synergy/engine/math';
 import { apply, createBattle, shotFrom, type Team, type Unit, unitById, worldOf } from '../src/voxel/rules/battle';
 import { chooseCommand, type Habits, heightOf } from '../src/voxel/rules/battleAi';
 import { LATTICE_IDS, type LatticeId } from '../src/voxel/rules/lattice';
+import { inWorkers, percent, table } from './report';
 
 const BATTLES = Number(process.argv[2] ?? 60);
-const FULL: Habits = { climbs: true, takesCover: true };
+const FULL: Habits = { climbs: true, hangs: true, takesCover: true };
 const RIVALS = {
   'the same player': FULL,
-  'one that never climbs': { climbs: false, takesCover: true },
-  'one that ignores cover': { climbs: true, takesCover: false },
+  'one that never climbs': { climbs: false, hangs: true, takesCover: true },
+  'one that ignores cover': { climbs: true, hangs: true, takesCover: false },
 } satisfies Record<string, Habits>;
 type Rival = keyof typeof RIVALS;
 
@@ -111,38 +112,14 @@ function run({ id, rival, battles }: Job): Tally {
   return tally;
 }
 
-const percent = (part: number, whole: number) => `${((part / whole) * 100).toFixed(0)}%`;
+const share = (part: number, whole: number) => percent(part / whole, 0);
 const each = (sum: number) => (sum / BATTLES).toFixed(1);
-
-function table(title: string, head: readonly string[], rows: readonly (readonly (string | number)[])[]) {
-  console.log(`\n### ${title}\n\n| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|`);
-  for (const row of rows) console.log(`| ${row.join(' | ')} |`);
-}
-
-function inWorker(job: Job): Promise<Tally> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(import.meta.url);
-    worker.onmessage = (event: MessageEvent<Tally>) => {
-      resolve(event.data);
-      worker.terminate();
-    };
-    worker.onerror = (event) => reject(new Error(event.message));
-    worker.postMessage(job);
-  });
-}
 
 async function main() {
   const jobs = (Object.keys(RIVALS) as Rival[]).flatMap((rival) =>
     LATTICE_IDS.map((id): Job => ({ id, rival, battles: BATTLES })),
   );
-  const waiting = [...jobs.entries()];
-  const tallies: Tally[] = [];
-  const hands = Math.max(1, Math.min(4, navigator.hardwareConcurrency - 1));
-  await Promise.all(
-    Array.from({ length: hands }, async () => {
-      for (let next = waiting.shift(); next; next = waiting.shift()) tallies[next[0]] = await inWorker(next[1]);
-    }),
-  );
+  const tallies = await inWorkers(import.meta.url, jobs, run);
   const even = LATTICE_IDS.map((id, index) => [id, tallies[index] as Tally] as const);
   table(
     `Computer against itself, ${BATTLES} battles on each lattice, per battle`,
@@ -170,12 +147,12 @@ async function main() {
     ],
     even.map(([id, t]) => [
       id,
-      percent(t.chance / 100, t.shots),
-      percent(t.fromAbove, t.shots - t.reactions),
-      percent(t.flanked, t.shots - t.reactions),
-      percent(t.climbs, t.moves),
-      percent(t.first, BATTLES - t.draws),
-      percent(t.near, BATTLES - t.draws),
+      share(t.chance / 100, t.shots),
+      share(t.fromAbove, t.shots - t.reactions),
+      share(t.flanked, t.shots - t.reactions),
+      share(t.climbs, t.moves),
+      share(t.first, BATTLES - t.draws),
+      share(t.near, BATTLES - t.draws),
     ]),
   );
   table(
@@ -185,15 +162,10 @@ async function main() {
       rival,
       ...LATTICE_IDS.map((_id, column) => {
         const { full, draws } = tallies[row * LATTICE_IDS.length + column] as Tally;
-        return percent(full, BATTLES - draws);
+        return share(full, BATTLES - draws);
       }),
     ]),
   );
 }
 
-if (Bun.isMainThread) await main();
-else {
-  self.onmessage = (event: MessageEvent<Job>) => {
-    postMessage(run(event.data));
-  };
-}
+await main();

@@ -11,6 +11,7 @@ import {
   type BattleEvent,
   type BattleState,
   canStand,
+  canStop,
   canThrow,
   check,
   type Command,
@@ -19,6 +20,7 @@ import {
   destinations,
   exposure,
   type KindId,
+  missions,
   shotFrom,
   type Team,
   type Unit,
@@ -27,8 +29,10 @@ import {
   worldOf,
 } from '../../src/voxel/rules/battle';
 import { chooseCommand } from '../../src/voxel/rules/battleAi';
+import { keepAt, sealedKeepAt } from '../../src/voxel/rules/keep';
 import { Lattice, LATTICE_IDS, type LatticeId } from '../../src/voxel/rules/lattice';
 import { Fill } from '../../src/voxel/rules/materials';
+import { costsTo, isClinging, reachFrom } from '../../src/voxel/rules/movement';
 import { Space } from '../../src/voxel/rules/space';
 
 type Where = readonly [x: number, y: number, z: number];
@@ -50,7 +54,7 @@ function field(
     const cell = cellAtCube({ space, cells }, x, y, z);
     return { id: index, team, kind, cell, hp, actions: 2, grenades, watching: false };
   });
-  return { space, state: { cells, units, turn: 0, round: 1, winner: null, random: 1 } };
+  return { space, state: { mission: 'fight', flag: null, cells, units, turn: 0, round: 1, winner: null, random: 1 } };
 }
 
 const nothing = () => Fill.Air;
@@ -184,6 +188,59 @@ describe('commands', () => {
     const before = start.space.layer(unitById(start.state, 1)?.cell as number);
     expect(start.space.layer(unitById(battle.state, 1)?.cell as number)).toBeLessThan(before);
     expect(unitById(battle.state, 0)?.grenades).toBe(1);
+  });
+});
+
+describe('storming the keep', () => {
+  const storm = (id: LatticeId, map = keepAt) => createBattle(id, 1, map, map === keepAt ? 'assault' : 'sealed');
+  const toFlag = ({ space, state }: Battle) => {
+    const from = (state.units[0] as Unit).cell;
+    return costsTo(worldOf(space, state), state.flag as number)[from] as number;
+  };
+
+  test('the flag can be reached through the door on every lattice, and without a door only by climbing', () => {
+    for (const id of LATTICE_IDS) {
+      expect(toFlag(storm(id))).toBeLessThan(40);
+      expect(Number.isFinite(toFlag(storm(id, sealedKeepAt)))).toBe(id !== 'cubic');
+    }
+  });
+
+  test('costs to a goal agree with the search that starts at the other end', () => {
+    for (const id of LATTICE_IDS) {
+      const { space, state } = storm(id);
+      const world = worldOf(space, state);
+      const costs = costsTo(world, state.flag as number);
+      for (const { cell } of state.units)
+        expect(costs[cell]).toBe(reachFrom(world, cell, 200, () => false).costs.get(state.flag as number) as number);
+    }
+  });
+
+  test('with climbing gear one may stay on a wall, and do nothing else there', () => {
+    const { space, state: start } = storm('rhombic', sealedKeepAt);
+    const world = worldOf(space, start);
+    const wall = [...space.centers.keys()].find(
+      (cell) => start.cells[cell] === Fill.Air && isClinging(world, cell) && space.layer(cell) === 5,
+    ) as number;
+    expect(canStand(world, wall)).toBe(false);
+    expect(canStop(space, start, wall)).toBe(true);
+    expect(canStop(space, { ...start, mission: 'fight' }, wall)).toBe(false);
+    const state = { ...start, units: start.units.map((u) => (u.id === 0 ? { ...u, cell: wall } : u)) };
+    expect(check(space, state, { type: 'watch', unit: 0 }, 0)).toBe('Both hands are on the wall.');
+  });
+
+  test('Blue wins by still being at the flag after Red’s turn, and Red by holding out', () => {
+    const { space, state: start } = storm('rhombic');
+    const flag = start.flag as number;
+    const blue = { ...(start.units[0] as Unit), cell: flag };
+    const red = start.units.find((u) => u.team === 1) as Unit;
+    const state: BattleState = { ...start, units: [blue, red] };
+    const theirs = play({ space, state }, { type: 'endTurn' }).battle;
+    expect(theirs.state.winner).toBeNull();
+    expect(play(theirs, { type: 'endTurn' }).battle.state.winner).toBe(0);
+
+    const away = { ...state, units: [start.units[0] as Unit, red], round: missions.get('assault').rounds };
+    const last = play({ space, state: away }, { type: 'endTurn' }).battle;
+    expect(play(last, { type: 'endTurn' }).battle.state.winner).toBe(1);
   });
 });
 

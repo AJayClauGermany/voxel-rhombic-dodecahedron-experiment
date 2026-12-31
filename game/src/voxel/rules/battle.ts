@@ -1,6 +1,7 @@
 import { Catalog } from '@synergy/engine/data';
 import { Random } from '@synergy/engine/math';
-import { arenaAt, cellAtCube, createArena, cubeSize, type MapAt } from './arena';
+import { arenaAt, cellAtCube, createArena, cubeSize, GROUND, type MapAt } from './arena';
+import { FLAG_AT, ROOF } from './keep';
 import type { LatticeId } from './lattice';
 import { Fill, type MaterialType, MATERIALS } from './materials';
 import { fall, footing, isClinging, isOpen, isSolid, type Reach, reachFrom, type World } from './movement';
@@ -17,8 +18,6 @@ import { explode, settle } from './structure';
 export type Team = 0 | 1;
 export const TEAM_NAMES = ['Blue', 'Red'] as const;
 export const ACTIONS = 2;
-/** A battle that takes longer is a draw. */
-export const LAST_ROUND = 25;
 
 export type KindId = 'rifle' | 'scout' | 'heavy' | 'marksman';
 
@@ -56,6 +55,9 @@ export interface Unit {
 }
 
 export interface BattleState {
+  readonly mission: MissionId;
+  /** The cell of the flag, if the mission has one. It comes down with the roof. */
+  readonly flag: number | null;
   /** What fills each cell of the space. */
   readonly cells: Uint8Array;
   /** The living. */
@@ -87,22 +89,79 @@ export type BattleEvent =
   | { type: 'turn'; team: Team; round: number }
   | { type: 'over'; winner: Team | 'draw' };
 
-const SQUAD: readonly KindId[] = ['scout', 'rifle', 'heavy', 'marksman'];
-/** The two ends of the map, as x and z in cubes. Which side gets which depends on the seed: they are not equally good. */
-const STARTS: readonly (readonly (readonly [number, number])[])[] = [
-  [
-    [4, 1],
-    [9, 2],
-    [14, 2],
-    [18, 1],
-  ],
-  [
-    [20, 27],
-    [14, 26],
-    [10, 26],
-    [6, 27],
-  ],
+/** Who starts where, as x, y and z in cubes. They drop from there to whatever is below. */
+type Squad = readonly (readonly [kind: KindId, x: number, y: number, z: number])[];
+
+export type MissionId = 'fight' | 'assault' | 'sealed';
+
+interface Mission {
+  id: MissionId;
+  /** The two squads. Where `swaps` is set, the seed decides which side gets which end. */
+  squads: readonly [Squad, Squad];
+  swaps: boolean;
+  /** What Blue has to hold at the start of its turn to win, in cubes. */
+  flag: readonly [x: number, y: number, z: number] | null;
+  /**
+   * Everyone carries climbing gear: they may stay hanging on a wall at the end of a move. Hands
+   * full, they can do nothing else there. Without it a wall must be climbed in one go. On
+   * cubes there is nowhere to hang, so it makes no difference.
+   */
+  gear: boolean;
+  /** After this many rounds it is over: a draw, or Red's win if there was a flag to take. */
+  rounds: number;
+}
+
+const ATTACKERS: Squad = [
+  ['scout', 8, 8, 1],
+  ['scout', 19, 8, 1],
+  ['rifle', 11, 8, 1],
+  ['rifle', 16, 8, 1],
+  ['heavy', 13, 8, 2],
+  ['marksman', 14, 8, 1],
 ];
+/** Two on the roof, one on the floor below, one at the door. */
+const GUARDS: Squad = [
+  ['marksman', 13, ROOF + 1, 11],
+  ['rifle', 16, ROOF + 1, 15],
+  ['heavy', 13, ROOF - 1, 11],
+  ['rifle', 14, GROUND, 11],
+];
+
+export const missions = new Catalog<Mission>('mission', [
+  {
+    id: 'fight',
+    squads: [
+      [
+        ['scout', 4, 8, 1],
+        ['rifle', 9, 8, 2],
+        ['heavy', 14, 8, 2],
+        ['marksman', 18, 8, 1],
+      ],
+      [
+        ['scout', 20, 8, 27],
+        ['rifle', 14, 8, 26],
+        ['heavy', 10, 8, 26],
+        ['marksman', 6, 8, 27],
+      ],
+    ],
+    swaps: true,
+    flag: null,
+    gear: false,
+    rounds: 25,
+  },
+  {
+    id: 'assault',
+    squads: [ATTACKERS, [...GUARDS, ['scout', 11, ROOF + 1, 13]]],
+    swaps: false,
+    flag: FLAG_AT,
+    gear: true,
+    rounds: 9,
+  },
+  // Nobody can come through a door here, so four are enough to hold it.
+  { id: 'sealed', squads: [ATTACKERS, GUARDS], swaps: false, flag: FLAG_AT, gear: true, rounds: 9 },
+]);
+/** How near the flag counts as holding it, in cubes. */
+const FLAG_REACH = 1.6;
 const GRENADE = { range: 11, radius: 3, power: 7 } as const;
 
 export interface Battle {
@@ -111,21 +170,30 @@ export interface Battle {
   readonly state: BattleState;
 }
 
-export function createBattle(lattice: LatticeId, seed: number, map: MapAt = arenaAt): Battle {
+export function createBattle(
+  lattice: LatticeId,
+  seed: number,
+  map: MapAt = arenaAt,
+  missionId: MissionId = 'fight',
+): Battle {
+  const mission = missions.get(missionId);
   // What a map leaves hanging in the air has come down before anyone arrives.
   const { world } = settle(createArena(lattice, map));
   const units: Unit[] = [];
+  const landing = (at: readonly [number, number, number]) =>
+    freeCell(world, fall(world, cellAtCube(world, ...at)), units);
   for (const team of [0, 1] as const) {
-    SQUAD.forEach((kind, index) => {
-      const [x, z] = STARTS[(team + seed + 1) % 2]?.[index] ?? [0, 0];
+    const squad = mission.squads[mission.swaps ? (((team + seed + 1) % 2) as Team) : team];
+    squad.forEach(([kind, ...at], index) => {
       const { hp, grenades } = unitKinds.get(kind);
-      const cell = fall(world, cellAtCube(world, x, 8, z));
       // Three of the side that moves first have one action less in their first turn, which makes up for moving first.
-      const actions = team === 0 && index < 3 ? ACTIONS - 1 : ACTIONS;
-      units.push({ id: units.length, team, kind, cell, hp, actions, grenades, watching: false });
+      const actions = mission.swaps && team === 0 && index < 3 ? ACTIONS - 1 : ACTIONS;
+      units.push({ id: units.length, team, kind, cell: landing(at), hp, actions, grenades, watching: false });
     });
   }
   const state: BattleState = {
+    mission: missionId,
+    flag: mission.flag && fall(world, cellAtCube(world, ...mission.flag)),
     cells: world.cells,
     units,
     turn: 0,
@@ -134,6 +202,26 @@ export function createBattle(lattice: LatticeId, seed: number, map: MapAt = aren
     random: new Random(seed).state,
   };
   return { space: world.space, state };
+}
+
+/** Where someone who comes down at a cell ends up: there, or beside it if it is taken or no place to stand. */
+function freeCell(world: World, first: number, units: readonly Unit[], self?: Unit): number {
+  const { space } = world;
+  const free = (cell: number) => !units.some((other) => other.id !== self?.id && other.cell === cell);
+  const queue = [first];
+  for (const cell of queue) {
+    if (free(cell) && footing(world, cell) > 0) return cell;
+    for (const d of space.lattice.directions) {
+      const next = space.neighbor(cell, d.index);
+      if (isOpen(world, next) && !queue.includes(next) && queue.length < 200) queue.push(next);
+    }
+  }
+  return first;
+}
+
+/** Whether a cell is close enough to the flag to hold it. */
+export function atFlag(space: Space, state: BattleState, cell: number): boolean {
+  return state.flag !== null && cubesBetween(space, cell, state.flag) <= FLAG_REACH;
 }
 
 export const worldOf = (space: Space, state: BattleState): World => ({ space, cells: state.cells });
@@ -160,6 +248,12 @@ export function destinations(space: Space, state: BattleState, unit: Unit): Reac
 /** Whether someone can stay and fight in a cell. */
 export function canStand(world: World, cell: number): boolean {
   return isOpen(world, cell) && footing(world, cell) > 0 && !isClinging(world, cell);
+}
+
+/** Whether a unit may end a move in a cell: where it can stand, and with climbing gear also on a wall. */
+export function canStop(space: Space, state: BattleState, cell: number): boolean {
+  const world = worldOf(space, state);
+  return canStand(world, cell) || (missions.get(state.mission).gear && isOpen(world, cell) && isClinging(world, cell));
 }
 
 /**
@@ -223,10 +317,11 @@ export function check(space: Space, state: BattleState, command: Command, team: 
   if (!unit || unit.team !== team) return 'That is not one of your units.';
   if (unit.actions === 0) return 'That unit has no actions left.';
   const world = worldOf(space, state);
+  if (command.type !== 'move' && isClinging(world, unit.cell)) return 'Both hands are on the wall.';
   switch (command.type) {
     case 'move':
       if (command.to === unit.cell || !destinations(space, state, unit).costs.has(command.to)) return 'Too far.';
-      return canStand(world, command.to) ? null : 'There is nowhere to stand.';
+      return canStop(space, state, command.to) ? null : 'There is nowhere to stand.';
     case 'shoot': {
       const target = unitById(state, command.target);
       if (!target || target.team === team) return 'That is not an enemy.';
@@ -329,7 +424,8 @@ class Draft {
       this.hurt(unit.id, 2);
     }
     for (const unit of this.units) {
-      const landing = this.landing(unit);
+      // Down to the ground if theirs is gone, and beside whoever is already there.
+      const landing = freeCell(this.world, fall(this.world, unit.cell), this.units, unit);
       if (landing === unit.cell) continue;
       const drop = space.layer(unit.cell) - space.layer(landing);
       this.change(unit.id, { cell: landing, watching: false });
@@ -341,30 +437,21 @@ class Draft {
     }
   }
 
-  /** Where a unit ends up now that the ground may be gone; beside whoever is already there. */
-  private landing(unit: Unit): number {
-    const first = fall(this.world, unit.cell);
-    const free = (cell: number) => !this.units.some((other) => other.id !== unit.id && other.cell === cell);
-    const queue = [first];
-    for (const cell of queue) {
-      if (free(cell) && footing(this.world, cell) > 0) return cell;
-      for (const d of this.space.lattice.directions) {
-        const next = this.space.neighbor(cell, d.index);
-        if (isOpen(this.world, next) && !queue.includes(next) && queue.length < 200) queue.push(next);
-      }
-    }
-    return first;
-  }
-
   finish(change: Partial<BattleState> = {}): Applied {
     const alive = new Set(this.units.map((u) => u.team));
     let winner: BattleState['winner'] = null;
     if (alive.size === 1) winner = [...alive][0] as Team;
-    else if (alive.size === 0 || (change.round ?? this.before.round) > LAST_ROUND) winner = 'draw';
+    else if (alive.size === 0) winner = 'draw';
+    const { mission, flag } = this.before;
+    const now: BattleState = { ...this.before, ...change, flag: flag === null ? null : fall(this.world, flag) };
+    // Blue holds the flag if it still has someone there after Red's turn.
+    const blueToMove = change.turn === 0;
+    if (winner === null && blueToMove && this.units.some((u) => u.team === 0 && atFlag(this.space, now, u.cell)))
+      winner = 0;
+    if (winner === null && now.round > missions.get(mission).rounds) winner = flag === null ? 'draw' : 1;
     if (winner !== null) this.events.push({ type: 'over', winner });
     const state: BattleState = {
-      ...this.before,
-      ...change,
+      ...now,
       cells: this.world.cells,
       units: this.units,
       random: this.dice.state,

@@ -1,9 +1,11 @@
 import type { Random } from '@synergy/engine/math';
 import { cubeSize, GROUND } from './arena';
 import {
+  atFlag,
   type BattleState,
   blastDamage,
   canStand,
+  canStop,
   canThrow,
   type Command,
   cubesBetween,
@@ -14,7 +16,7 @@ import {
   unitKinds,
   worldOf,
 } from './battle';
-import { reachFrom } from './movement';
+import { costsTo, isClinging, reachFrom } from './movement';
 import type { Space } from './space';
 
 /** What the computer weighs. Damage is in points of health. */
@@ -23,6 +25,11 @@ const WEIGHTS = {
   danger: 0.45,
   /** Worth of each cube closer to the enemy, when there is nobody to shoot. */
   approach: 0.12,
+  /** Worth of each step closer to the flag, for those who must take it and for those who guard it. */
+  attack: 0.35,
+  guard: 0.12,
+  /** Worth of holding the flag. */
+  hold: 4,
   /** Least it must gain to bother moving. */
   worthMoving: 0.25,
 };
@@ -31,18 +38,25 @@ const WEIGHTS = {
 export interface Habits {
   /** Goes up on things: roofs, hills, crates. */
   climbs: boolean;
+  /** Stays hanging on walls to get up them in several goes, where the mission's gear allows it. */
+  hangs: boolean;
   /** Thinks of what the enemy can do to it where it stands. */
   takesCover: boolean;
 }
 
-const ALL_HABITS: Habits = { climbs: true, takesCover: true };
+/** Steps to the flag from where there is no way to it. */
+const NO_WAY = 90;
+
+const ALL_HABITS: Habits = { climbs: true, hangs: true, takesCover: true };
 
 /** The next command of the side to move. It uses only what a player could, and ends its turn when every unit has acted. */
 export function chooseCommand(space: Space, state: BattleState, random: Random, habits = ALL_HABITS): Command {
   const enemies = state.units.filter((u) => u.team !== state.turn);
   for (const unit of state.units) {
     if (unit.team !== state.turn || unit.actions === 0) continue;
-    return plan(space, state, unit, enemies, random, habits);
+    const command = plan(space, state, unit, enemies, random, habits);
+    // Someone hanging on a wall with nowhere better to go does nothing: on to the next.
+    if (command) return command;
   }
   return { type: 'endTurn' };
 }
@@ -85,39 +99,47 @@ function plan(
   enemies: readonly Unit[],
   random: Random,
   habits: Habits,
-): Command {
+): Command | null {
   const world = worldOf(space, state);
-  const here = bestShot(space, state, unit, unit.cell, enemies);
+  const hanging = isClinging(world, unit.cell);
+  const here = hanging ? null : bestShot(space, state, unit, unit.cell, enemies);
 
-  const grenade = bestGrenade(space, state, unit, enemies);
+  const grenade = hanging ? null : bestGrenade(space, state, unit, enemies);
   if (grenade && grenade.value > (here?.value ?? 0) + 0.5) return { type: 'grenade', unit: unit.id, at: grenade.at };
 
-  // The last action: a shot if there is one worth taking.
-  if (unit.actions === 1 && here && here.chance >= 20) return { type: 'shoot', unit: unit.id, target: here.target.id };
+  // The last action: a shot if there is one worth taking, unless there is a flag to reach.
+  const rushing = state.flag !== null && unit.team === 0;
+  if (!rushing && unit.actions === 1 && here && here.chance >= 20)
+    return { type: 'shoot', unit: unit.id, target: here.target.id };
 
-  const walkTo = walkingDistances(space, state, unit, enemies);
+  const walkTo = state.flag === null ? walkingDistances(space, state, unit, enemies) : null;
+  const toFlag = state.flag === null ? null : costsTo(world, state.flag);
+  // What a place is worth for the mission, apart from the fighting.
+  const purpose = (cell: number, canShoot: boolean): number => {
+    if (walkTo) return canShoot ? 0 : -WEIGHTS.approach * (walkTo.get(cell) ?? 60);
+    const away = Math.min(NO_WAY, toFlag?.[cell] ?? NO_WAY);
+    if (unit.team === 1) return -WEIGHTS.guard * away;
+    return -WEIGHTS.attack * away + (atFlag(space, state, cell) ? WEIGHTS.hold : 0);
+  };
   const worth = (cell: number): number => {
-    const shot = bestShot(space, state, unit, cell, enemies);
+    const shot = isClinging(world, cell) ? null : bestShot(space, state, unit, cell, enemies);
     // With one action left, a shot has to wait a turn.
     const offence = (shot?.value ?? 0) * (unit.actions === 1 ? 0.3 : 1);
-    return (
-      offence -
-      (habits.takesCover ? WEIGHTS.danger * danger(space, state, unit, cell, enemies) : 0) -
-      WEIGHTS.approach * (shot ? 0 : (walkTo.get(cell) ?? 60))
-    );
+    const risk = habits.takesCover ? WEIGHTS.danger * danger(space, state, unit, cell, enemies) : 0;
+    return offence - risk + purpose(cell, shot !== null);
   };
 
   const standing = worth(unit.cell);
   let best = { cell: unit.cell, value: standing + WEIGHTS.worthMoving };
   for (const cell of destinations(space, state, unit).costs.keys()) {
-    if (cell === unit.cell || !canStand(world, cell)) continue;
+    if (cell === unit.cell || !(habits.hangs ? canStop(space, state, cell) : canStand(world, cell))) continue;
     if (!habits.climbs && heightOf(space, cell) > 0) continue;
     const value = worth(cell) + random.range(0, 0.02);
     if (value > best.value) best = { cell, value };
   }
   if (best.cell !== unit.cell) return { type: 'move', unit: unit.id, to: best.cell };
   if (here && here.chance >= 20) return { type: 'shoot', unit: unit.id, target: here.target.id };
-  return { type: 'watch', unit: unit.id };
+  return hanging ? null : { type: 'watch', unit: unit.id };
 }
 
 /** Cubes above the ground, for someone standing in a cell. */

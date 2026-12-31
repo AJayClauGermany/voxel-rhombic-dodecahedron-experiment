@@ -173,3 +173,33 @@ export function reachFrom(world: World, start: number, budget: number, blocked: 
   }
   return new Reach(start, costs, previous);
 }
+
+/**
+ * What it costs to get to `goal` from every cell, `Infinity` where there is no way. Not
+ * the same as `reachFrom(goal)`: one can drop off a wall that cannot be climbed.
+ */
+export function costsTo(world: World, goal: number): Float32Array {
+  const { count } = world.space;
+  // Every step there is, by where it ends.
+  const into: { from: number; cost: number }[][] = Array.from({ length: count }, () => []);
+  for (let cell = 0; cell < count; cell++) {
+    if (!isOpen(world, cell) || footing(world, cell) === 0) continue;
+    stepsFrom(world, cell, (to, cost) => into[to]?.push({ from: cell, cost }));
+  }
+  const costs = new Float32Array(count).fill(Number.POSITIVE_INFINITY);
+  costs[goal] = 0;
+  // Costs are whole or half numbers: one bucket for each half.
+  const buckets: number[][] = [[goal]];
+  for (let half = 0; half < buckets.length; half++) {
+    for (const cell of buckets[half] ?? []) {
+      if (costs[cell] !== half / 2) continue;
+      for (const { from, cost } of into[cell] ?? []) {
+        const total = half / 2 + cost;
+        if (total >= (costs[from] as number)) continue;
+        costs[from] = total;
+        (buckets[total * 2] ??= []).push(from);
+      }
+    }
+  }
+  return costs;
+}

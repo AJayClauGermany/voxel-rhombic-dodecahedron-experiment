@@ -32,6 +32,7 @@
     "profile": "varlock run -- bun run scripts/profile.ts",
     "experiments": "bun game/experiments/measure.ts",
     "experiments:battles": "bun game/experiments/battles.ts",
+    "experiments:keep": "bun game/experiments/keep.ts",
     "report": "bun scripts/report.ts",
     "logs": "bun scripts/logs.ts",
     "backend": "convex dev",
