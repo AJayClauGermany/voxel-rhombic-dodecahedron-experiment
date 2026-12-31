@@ -6,6 +6,7 @@ import { Random } from '@synergy/engine/math';
 import { findReachable } from '@synergy/engine/grid';
 import { arenaAt, cellAtCube, createArena, cubeSize, GROUND } from '../src/voxel/rules/arena';
 import { CubePicture } from '../src/voxel/rules/cubes';
+import { createField, isAnchored } from '../src/voxel/rules/drift';
 import { EDGE, Lattice, LATTICE_IDS, type LatticeId } from '../src/voxel/rules/lattice';
 import { footing, isOpen, isSolid, reachFrom, stepsFrom, type World } from '../src/voxel/rules/movement';
 import { distance, dot, length, scale, sub, type Vec } from '../src/voxel/rules/polygon';
@@ -286,6 +287,57 @@ function searchCost(): [number, number, number] {
   return [cells, ours, engine];
 }
 
+/** The ways out of a cube: its 6 faces, then its 12 edges, then its 8 corners. */
+const CUBE_WAYS = [-1, 0, 1]
+  .flatMap((i) => [-1, 0, 1].flatMap((j) => [-1, 0, 1].map((k) => ({ i, j, k }))))
+  .map((way) => ({ ...way, axes: Math.abs(way.i) + Math.abs(way.j) + Math.abs(way.k) }))
+  .filter(({ axes }) => axes > 0)
+  .sort((a, b) => a.axes - b.axes);
+
+/** Launching from rock to rock without gravity: how well a field hangs together. `ways` counts the ways out of a cube. */
+function drifting(id: LatticeId, ways: number | null, rocks: number): string[] {
+  let options = 0;
+  let reached = 0;
+  let farthest = 0;
+  let starts = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const world = createField(id, seed, rocks);
+    const { space } = world;
+    const step = (cell: number, way: number): number => {
+      if (ways === null) return space.neighbor(cell, way);
+      const { i, j, k } = space.cell(cell);
+      const by = CUBE_WAYS[way] ?? { i: 0, j: 0, k: 0 };
+      return space.index({ i: i + by.i, j: j + by.j, k: k + by.k });
+    };
+    const land = (from: number, way: number): number | null => {
+      for (let at = from; ;) {
+        const next = step(at, way);
+        if (isSolid(world, next)) return at === from ? null : at;
+        if (!isOpen(world, next)) return null;
+        at = next;
+      }
+    };
+    const places = space.centers.flatMap((_center, cell) => (isAnchored(world, cell) ? [cell] : []));
+    const random = new Random(seed);
+    for (let n = 0; n < 12; n++) {
+      const start = random.pick(places);
+      const found = new Map([[start, 0]]);
+      for (const [cell, launches] of found) {
+        for (let way = 0; way < (ways ?? space.directionCount); way++) {
+          const end = land(cell, way);
+          if (end === null) continue;
+          if (cell === start) options++;
+          if (!found.has(end)) found.set(end, launches + 1);
+        }
+      }
+      starts++;
+      reached += (found.size - 1) / places.length;
+      farthest += Math.max(...found.values());
+    }
+  }
+  return [(options / starts).toFixed(1), percent(reached / starts), (farthest / starts).toFixed(1)];
+}
+
 table(
   'What a cell touches',
   ['Lattice', 'Across a face', 'Only along an edge', 'Only at a corner'],
@@ -343,4 +395,15 @@ table(
     ['numbered cells, lookup table', cells, `${ours.toFixed(2)} ms`],
     ["the engine's findReachable", cells, `${engine.toFixed(2)} ms`],
   ],
+);
+table(
+  'Launching from rock to rock without gravity',
+  ['Rocks', 'Ways to launch', 'Open from a rock', 'Places reached', 'Launches to the farthest'],
+  [20, 34].flatMap((rocks) => [
+    [rocks, 'cubic, 6 faces', ...drifting('cubic', 6, rocks)],
+    [rocks, 'cubic, 18: faces and edges', ...drifting('cubic', 18, rocks)],
+    [rocks, 'cubic, 26: corners too', ...drifting('cubic', 26, rocks)],
+    [rocks, 'rhombic, 12 faces', ...drifting('rhombic', null, rocks)],
+    [rocks, 'rhombicHex, 12 faces', ...drifting('rhombicHex', null, rocks)],
+  ]),
 );

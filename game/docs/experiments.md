@@ -221,3 +221,43 @@ What is a habit worth? The full player against one that lacks it, battles won by
 
 The computer player is simple: it looks one move ahead and does not work as a team. A better one
 may use height better, so read the second point as "not by itself".
+
+## 5. Drift
+
+*Menu, "5. Drift". `game/src/voxel/drift`, rules in `game/src/voxel/rules/drift.ts`. The table is part of `bun run experiments`.*
+
+The question: experiments 2 to 4 have a floor, and a floor uses only some of the twelve
+directions. What if nothing is down? Someone who lets go of a rock flies straight on, along one of
+the grid's own directions, until the next rock stops them. Reach the beacon in as few
+launches as possible.
+
+| Rocks | Ways to launch | Open from a rock | Places reached | Launches to the farthest |
+|---|---|---|---|---|
+| 20 | cubic, 6 faces | 0.9 | 0.4% | 1.5 |
+| 20 | cubic, 18: faces and edges | 2.2 | 34.9% | 11.0 |
+| 20 | cubic, 26: corners too | 3.0 | 62.0% | 11.2 |
+| 20 | rhombic, 12 faces | 1.4 | 9.9% | 11.5 |
+| 20 | rhombicHex, 12 faces | 1.3 | 6.8% | 9.4 |
+| 34 | cubic, 6 faces | 1.0 | 0.6% | 2.7 |
+| 34 | cubic, 18: faces and edges | 2.9 | 59.2% | 13.3 |
+| 34 | cubic, 26: corners too | 4.2 | 81.1% | 10.7 |
+| 34 | rhombic, 12 faces | 2.5 | 25.9% | 13.8 |
+| 34 | rhombicHex, 12 faces | 2.1 | 23.3% | 12.1 |
+
+  (The same rocks, sampled on each lattice; 72 starts each. "Open" counts launches that end at a rock.)
+
+- **Twelve directions make a game where six do not.** With six, a launch leads on to about one
+  other place, so the way soon ends and under 1% of the field can be reached. With twelve it
+  is a network, with routes a dozen launches long.
+- **Cubes can catch up, at a price.** Let them fly through edges, 18 ways, and they connect more
+  of the field than dodecahedra do. But then flights slip between two rocks that touch along an
+  edge, and a diagonal step is 1.4 times a straight one. On dodecahedra every flight
+  leaves through a face, and all steps are equally long.
+- **It is the purest use of the grid so far.** No direction is special, so the lattice shows what
+  it is, and the true shape is the better picture: a flight leaves through the middle of a face.
+- **Seeing is the hard part.** Rocks on all sides hide the player from any fixed camera angle.
+  The camera tries 72 angles after each flight and takes the one that shows the most, and
+  flight lines are drawn through the rocks. A tactics game out here would need both.
+
+**What the template needed**: `Material` has no way to draw something through what is in front of
+it, so `showThrough` in `game/src/voxel/glow.ts` reaches for PlayCanvas's `depthTest`.
