@@ -1,4 +1,5 @@
 import type { Random } from '@synergy/engine/math';
+import { cubeSize, GROUND } from './arena';
 import {
   type BattleState,
   blastDamage,
@@ -26,12 +27,22 @@ const WEIGHTS = {
   worthMoving: 0.25,
 };
 
+/** What a computer player makes use of. Leaving one out shows what it is worth (game/experiments/battles.ts). */
+export interface Habits {
+  /** Goes up on things: roofs, hills, crates. */
+  climbs: boolean;
+  /** Thinks of what the enemy can do to it where it stands. */
+  takesCover: boolean;
+}
+
+const ALL_HABITS: Habits = { climbs: true, takesCover: true };
+
 /** The next command of the side to move. It uses only what a player could, and ends its turn when every unit has acted. */
-export function chooseCommand(space: Space, state: BattleState, random: Random): Command {
+export function chooseCommand(space: Space, state: BattleState, random: Random, habits = ALL_HABITS): Command {
   const enemies = state.units.filter((u) => u.team !== state.turn);
   for (const unit of state.units) {
     if (unit.team !== state.turn || unit.actions === 0) continue;
-    return plan(space, state, unit, enemies, random);
+    return plan(space, state, unit, enemies, random, habits);
   }
   return { type: 'endTurn' };
 }
@@ -67,7 +78,14 @@ function danger(space: Space, state: BattleState, unit: Unit, cell: number, enem
   return total;
 }
 
-function plan(space: Space, state: BattleState, unit: Unit, enemies: readonly Unit[], random: Random): Command {
+function plan(
+  space: Space,
+  state: BattleState,
+  unit: Unit,
+  enemies: readonly Unit[],
+  random: Random,
+  habits: Habits,
+): Command {
   const world = worldOf(space, state);
   const here = bestShot(space, state, unit, unit.cell, enemies);
 
@@ -84,7 +102,7 @@ function plan(space: Space, state: BattleState, unit: Unit, enemies: readonly Un
     const offence = (shot?.value ?? 0) * (unit.actions === 1 ? 0.3 : 1);
     return (
       offence -
-      WEIGHTS.danger * danger(space, state, unit, cell, enemies) -
+      (habits.takesCover ? WEIGHTS.danger * danger(space, state, unit, cell, enemies) : 0) -
       WEIGHTS.approach * (shot ? 0 : (walkTo.get(cell) ?? 60))
     );
   };
@@ -93,6 +111,7 @@ function plan(space: Space, state: BattleState, unit: Unit, enemies: readonly Un
   let best = { cell: unit.cell, value: standing + WEIGHTS.worthMoving };
   for (const cell of destinations(space, state, unit).costs.keys()) {
     if (cell === unit.cell || !canStand(world, cell)) continue;
+    if (!habits.climbs && heightOf(space, cell) > 0) continue;
     const value = worth(cell) + random.range(0, 0.02);
     if (value > best.value) best = { cell, value };
   }
@@ -100,6 +119,10 @@ function plan(space: Space, state: BattleState, unit: Unit, enemies: readonly Un
   if (here && here.chance >= 20) return { type: 'shoot', unit: unit.id, target: here.target.id };
   return { type: 'watch', unit: unit.id };
 }
+
+/** Cubes above the ground, for someone standing in a cell. */
+export const heightOf = (space: Space, cell: number): number =>
+  Math.max(0, Math.round(space.center(cell)[1] / cubeSize(space.lattice.id)) - GROUND);
 
 /** Steps from each cell to the nearest enemy, so that walking round a house counts as progress. */
 function walkingDistances(space: Space, state: BattleState, unit: Unit, enemies: readonly Unit[]): Map<number, number> {
