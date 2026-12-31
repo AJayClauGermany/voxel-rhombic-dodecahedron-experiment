@@ -209,6 +209,7 @@ Iterate children with `for (const child of transform)`.
 |-------|---------|
 | `MeshFilter.mesh` / `sharedMesh`, `MeshRenderer.material` / `sharedMaterial` | same. `.mesh` and `.material` copy on first access, as in Unity |
 | `new Material(shader)`, `material.color`, `mainTexture` | `new Material()`, `color`, `mainTexture`, `metallic`, `smoothness`, `emissionColor` |
+| `mesh.colors` with a shader that reads them | `mesh.colors`, and `material.vertexColors = true` on the material |
 | `new Mesh { vertices, triangles, uv }`, `RecalculateNormals()` | `new Mesh()`, `vertices`, `triangles`, `uv`, `recalculateNormals()`: Unity's clockwise winding and bottom-up `v`. The arrays are copies, as in Unity: assign them back |
 | `Light` (type, color, intensity, range, spotAngle, shadows) | same, plus `direction` |
 | `Resources.Load` / Addressables | `await Assets.loadModel(url)`, `Assets.loadTexture(url)`, `Assets.loadSprite(url)`, `Assets.loadAudioClip(url)` |

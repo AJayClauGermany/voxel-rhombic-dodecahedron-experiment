@@ -49,7 +49,11 @@ interface MeshData {
   triangles: number[];
   normals: Vector3[];
   uv: Vector2[];
+  colors: Color[];
 }
+
+/** A colour channel (0 to 1) as the byte a vertex buffer holds. */
+const toByte = (channel: number) => Math.round(Math.min(1, Math.max(0, channel)) * 255);
 
 /**
  * Unity-space mesh data -> PlayCanvas geometry: mirror Z, flip v (PlayCanvas puts v = 0 at
@@ -64,6 +68,9 @@ function toPlayCanvasGeometry(data: MeshData, autoNormals: boolean): pc.Geometry
   }
   geometry.indices = indices;
   if (data.uv.length === data.vertices.length) geometry.uvs = data.uv.flatMap((v) => [v.x, 1 - v.y]);
+  if (data.colors.length === data.vertices.length) {
+    geometry.colors = data.colors.flatMap((c) => [toByte(c.r), toByte(c.g), toByte(c.b), toByte(c.a)]);
+  }
   if (data.normals.length === data.vertices.length && !autoNormals) {
     geometry.normals = data.normals.flatMap((v) => [v.x, v.y, -v.z]);
   } else {
@@ -92,7 +99,7 @@ function fromPlayCanvasGeometry(geometry: pc.Geometry): MeshData {
   }
   const uv: Vector2[] = [];
   for (let i = 0; i + 1 < uvs.length; i += 2) uv.push(new Vector2(uvs[i] as number, 1 - (uvs[i + 1] as number)));
-  return { vertices, triangles, normals: normalList, uv };
+  return { vertices, triangles, normals: normalList, uv, colors: [] };
 }
 
 /**
@@ -107,14 +114,14 @@ function fromPlayCanvasGeometry(geometry: pc.Geometry): MeshData {
  * faces wound CLOCKWISE seen from the front, and texture coordinates with v = 0 at the
  * BOTTOM of the image. Data written for a Unity mesh works unchanged.
  *
- * As in Unity, `vertices`, `triangles`, `normals` and `uv` return copies: change the
+ * As in Unity, `vertices`, `triangles`, `normals`, `uv` and `colors` return copies: change the
  * copy and assign it back (`mesh.vertices = changed`). Editing the returned array in
  * place changes nothing, exactly as in Unity.
  */
 export class Mesh {
   name = 'Mesh';
 
-  private data: MeshData | null = { vertices: [], triangles: [], normals: [], uv: [] };
+  private data: MeshData | null = { vertices: [], triangles: [], normals: [], uv: [], colors: [] };
   /** @internal The MeshFilters drawing this mesh. They are redrawn when it changes. */
   readonly _users = new Set<MeshFilter>();
 
@@ -128,7 +135,7 @@ export class Mesh {
     }
     if (!this.data) {
       this.data = this.primitiveType ? fromPlayCanvasGeometry(primitiveGeometry(this.primitiveType)) : null;
-      this.data ??= { vertices: [], triangles: [], normals: [], uv: [] };
+      this.data ??= { vertices: [], triangles: [], normals: [], uv: [], colors: [] };
     }
     return this.data;
   }
@@ -192,6 +199,20 @@ export class Mesh {
     this.markDirty();
   }
 
+  /**
+   * One colour per vertex, blended across each triangle. Optional. A copy. As in Unity,
+   * whether they show is up to the material: set `material.vertexColors = true` (a Unity
+   * shader has to read them too). Ignored, like `uv`, while there is not one per vertex.
+   */
+  get colors(): Color[] {
+    return [...this.read('colors').colors];
+  }
+
+  set colors(value: Color[]) {
+    this.write('colors').colors = [...value];
+    this.markDirty();
+  }
+
   private primitiveType: PrimitiveType | null = null;
   private isBuiltIn = false;
   private wrapped: pc.Mesh[] | null = null;
@@ -241,6 +262,7 @@ export class Mesh {
           triangles: [...this.data.triangles],
           normals: [...this.data.normals],
           uv: [...this.data.uv],
+          colors: [...this.data.colors],
         }
       : null;
     return copy;
@@ -383,6 +405,21 @@ export class Material {
 
   set mainTexture(value: Texture | null) {
     this.pcMaterial.diffuseMap = value;
+    this.pcMaterial.update();
+  }
+
+  /**
+   * Multiplies the base colour by the mesh's own `colors`. Off by default. Unity has no such
+   * property: there a shader either reads vertex colours or does not. The colours are sRGB,
+   * like every other `Color`. A mesh without `colors` drawn with this on comes out black.
+   */
+  get vertexColors(): boolean {
+    return this.pcMaterial.diffuseVertexColor;
+  }
+
+  set vertexColors(value: boolean) {
+    this.pcMaterial.diffuseVertexColor = value;
+    this.pcMaterial.vertexColorGamma = value;
     this.pcMaterial.update();
   }
 

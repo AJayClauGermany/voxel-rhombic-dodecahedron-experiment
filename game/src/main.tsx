@@ -8,10 +8,12 @@ import { buildMenuScene } from './scenes/MenuScene';
 import { buildShowcaseScene } from './scenes/ShowcaseScene';
 import { buildSkirmishScene } from './scenes/SkirmishScene';
 import { App } from './ui/App';
+import { buildHoneycombScene } from './voxel/honeycomb/scene';
 
 // Scenes are registered by name, like Unity's "Scenes in Build" list. Frontier's scene is
 // registered by its network manager (frontier/session.ts), which loads it on every machine.
 SceneManager.register('Menu', buildMenuScene);
+SceneManager.register('Honeycomb', buildHoneycombScene);
 SceneManager.register('Skirmish', buildSkirmishScene);
 SceneManager.register('Showcase', buildShowcaseScene);
 
@@ -45,9 +47,9 @@ async function main() {
   watchNetworkStatus();
 
   // `?scene=Name` opens another screen or any registered scene, handy while building new
-  // ones. Without it the game opens on Skirmish; use 'Menu' to start on the title screen.
+  // ones. Without it the game opens on the title screen.
   // `?host=` / `?join=` connect as soon as it is up (localPlay.ts: testing several players).
-  const requested = params.get('scene') ?? 'Skirmish';
+  const requested = params.get('scene') ?? 'Menu';
   if (isScreen(requested)) {
     await openScreen(requested, { host: launch.host, join: launch.join });
   } else {
