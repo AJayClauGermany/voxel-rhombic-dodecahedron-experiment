@@ -10,21 +10,22 @@ import {
   Vector3,
   WaitForSeconds,
 } from '@synergy/engine';
+import { type CommandEntry, CommandSession, type Session } from '@synergy/net';
+import { network, type NetworkState } from '../../hud';
 import type { OrbitRig } from '../OrbitRig';
-import { ARENA, arenaAt, cubeSize, type MapAt } from '../rules/arena';
+import { ARENA, cubeSize } from '../rules/arena';
 import {
   apply,
   type Battle,
+  type BattleEvent,
   blastDamage,
   canStand,
   canStop,
   canThrow,
   check,
   type Command,
-  createBattle,
   cubesBetween,
   destinations,
-  type MissionId,
   missions,
   type Shot,
   shotFrom,
@@ -35,16 +36,15 @@ import {
   worldOf,
 } from '../rules/battle';
 import { chooseCommand } from '../rules/battleAi';
-import { keepAt, sealedKeepAt } from '../rules/keep';
 import { EDGE } from '../rules/lattice';
 import { isClinging, isOpen, type Reach } from '../rules/movement';
-import { mapFrom } from '../rules/site';
+import { beginBattle, mapOf, type MatchCommand, type Setup } from '../rules/match';
 import { explode, settle } from '../rules/structure';
 import { type Tile, TileOverlay } from '../TileOverlay';
-import { savedSite } from '../workshop/store';
+import { savedText } from '../workshop/store';
 import type { ViewHit } from '../VoxelView';
 import { BattlePlayback } from './BattlePlayback';
-import { battleHud, type BattleHudState, type MapId, unitTags } from './hud';
+import { battleHud, type BattleHudState, unitTags } from './hud';
 
 const UNSEEN = Color.fromHex('#4d8fe0');
 const COVERED = Color.fromHex('#3ccf7a');
@@ -54,27 +54,27 @@ const ROUTE = Color.fromHex('#ffffff');
 const SELECTED = Color.fromHex('#f2d264');
 /** A roof this many layers above the feet is taken off, so that the room below shows. */
 const ROOM = 3;
+const BOTH_HUMAN = ['human', 'human'] as const;
 
 /** Green to red: how much of a unit an enemy can hit. */
 const toneOf = (exposure: number) =>
   exposure < 0.5 ? Color.lerp(COVERED, HALF, exposure * 2) : Color.lerp(HALF, OPEN, exposure * 2 - 1);
 
-/** The chosen map. Without one from the workshop, the arena. */
-function mapFor({ map }: BattleHudState): MapAt {
-  if (map === 'keep') return keepAt;
-  if (map === 'sealed') return sealedKeepAt;
-  const site = map === 'workshop' ? savedSite() : null;
-  return site ? mapFrom(site) : arenaAt;
-}
+/** What the HUD is set to, as a battle to begin. */
+const setupOf = ({ lattice, seed, map }: BattleHudState): Setup => ({
+  lattice,
+  seed,
+  map,
+  site: map === 'workshop' ? savedText() : null,
+});
 
-const MISSIONS: Record<MapId, MissionId> = { arena: 'fight', workshop: 'fight', keep: 'assault', sealed: 'sealed' };
-
-const newBattle = (setup: BattleHudState): Battle =>
-  createBattle(setup.lattice, setup.seed, mapFor(setup), MISSIONS[setup.map]);
+/** Further behind than this many commands, the picture jumps to the present instead of playing them. */
+const PATIENCE = 3;
 
 /**
- * Runs a battle: clicks and the computer both end in `submit`, which asks the rules, and
- * the playback shows what they answered. The state here is always ahead of the picture.
+ * Runs a battle: clicks and the computer both end in `submit`, which sends a command into
+ * the session. Whatever comes back, from here or from another machine, changes the state at
+ * once in `receive`; the playback shows it after. So the state is always ahead of the picture.
  */
 export class BattleController extends MonoBehaviour {
   static instance: BattleController | null = null;
@@ -85,7 +85,12 @@ export class BattleController extends MonoBehaviour {
   private _range: TileOverlay | null = null;
   private _route: TileOverlay | null = null;
   private _mark: TileOverlay | null = null;
-  private _battle: Battle = newBattle(battleHud.value);
+  private _battle: Battle = beginBattle(setupOf(battleHud.value));
+  private _session: Session<MatchCommand> = CommandSession.local<MatchCommand>();
+  private _detach: (() => void)[] = [];
+  /** What has happened and has not been shown yet. */
+  private _unseen: { events: readonly BattleEvent[]; flag: number | null }[] = [];
+  private _showing = false;
   private _reach: Reach | null = null;
   private _pointed = -1;
   private _press = Vector3.zero;
@@ -101,10 +106,12 @@ export class BattleController extends MonoBehaviour {
 
   start() {
     if (this._playback) this._playback.rig = this.rig;
-    this.restart();
+    this.useSession(this._session, 'local');
   }
 
   onDestroy() {
+    for (const off of this._detach) off();
+    this._session.close();
     if (BattleController.instance === this) BattleController.instance = null;
     unitTags.value = [];
   }
@@ -115,23 +122,62 @@ export class BattleController extends MonoBehaviour {
     return this._battle;
   }
 
+  /** Begins a new battle, for the other player too. Only the host of a match can. */
   restart(change: Partial<Pick<BattleHudState, 'lattice' | 'map' | 'seed' | 'players'>> = {}) {
-    this.stopAllCoroutines();
-    const setup = { ...battleHud.value, ...change };
-    this._battle = newBattle(setup);
-    this._mind = new Random(setup.seed);
-    this.transform.localScale = Vector3.one.mul(EDGE / cubeSize(setup.lattice));
-    battleHud.value = { ...setup, busy: false, selected: null, mode: 'move', hint: '', log: ['Round 1: Blue.'] };
-    if (!this._playback) return;
-    this._playback.look = setup.look;
-    this._playback.cutLayer = Number.POSITIVE_INFINITY;
-    this._playback.map = mapFor(setup);
-    this._playback.reset(this._battle.space, this._battle.state);
-    const [first] = this._battle.state.units;
-    // Look from behind the side the player has.
-    if (this.rig && first) this.rig.yaw = this.feet(first.cell).z < (ARENA.depth * EDGE) / 2 ? -20 : 160;
-    this.next();
+    if (!this._session.isHost) return;
+    const { players, ...setup } = { ...battleHud.value, ...change };
+    battleHud.update((hud) => ({ ...hud, players: hud.seat === null ? players : BOTH_HUMAN }));
+    this._session.submit({ type: 'start', setup: setupOf({ ...setup, players }) });
   }
+
+  /**
+   * Plays through another session: with someone on another machine, or alone again. The
+   * host has Blue. Someone who joins, or comes back, gets every command so far, and so the
+   * battle as it stands.
+   */
+  useSession(session: Session<MatchCommand>, mode: NetworkState['mode'], roomCode: string | null = null) {
+    for (const off of this._detach) off();
+    if (session !== this._session) this._session.close();
+    this._session = session;
+    const online = mode !== 'local';
+    const publish = () => {
+      const count = session.players.length;
+      network.value = { mode, roomCode, players: count, isHost: session.isHost, error: null };
+      battleHud.update((hud) => ({ ...hud, waiting: online && count < 2 }));
+      this.next();
+    };
+    this._detach = [
+      session.onCommand.add((entry) => this.receive(entry)),
+      session.onRejected.add((_command, reason) => this.hint(reason)),
+      session.onPlayersChanged.add(publish),
+      session.onClosed.add((reason) => {
+        this.useSession(CommandSession.local<MatchCommand>(), 'local');
+        network.update((value) => ({ ...value, error: reason }));
+      }),
+    ];
+    battleHud.update((hud) => ({
+      ...hud,
+      seat: online ? (session.isHost ? 0 : 1) : null,
+      players: online ? BOTH_HUMAN : hud.seat === null ? hud.players : ['human', 'computer'],
+    }));
+    for (const entry of session.log) this.receive(entry);
+    if (session.isHost) this.restart();
+    publish();
+  }
+
+  leave() {
+    this.useSession(CommandSession.local<MatchCommand>(), 'local');
+  }
+
+  /** On the host, before a command is let into the match. It may come from anyone, and hold anything. */
+  validate = ({ playerId, command }: { playerId: string; command: MatchCommand }): string | undefined => {
+    const team = playerId === this._session.localId ? 0 : 1;
+    if (command.type === 'start') return team === 0 ? undefined : 'Only the host can begin a battle.';
+    if (this._session.players.length < 2) return 'The other player is not there.';
+    const { space, state } = this._battle;
+    const refusal = check(space, state, command, team);
+    return refusal === null ? undefined : (refusal ?? 'There is no such command.');
+  };
 
   setLook(look: BattleHudState['look']) {
     battleHud.update((state) => ({ ...state, look }));
@@ -183,42 +229,102 @@ export class BattleController extends MonoBehaviour {
   }
 
   private get humanTurn(): boolean {
-    const { players, busy } = battleHud.value;
+    const { players, seat, busy, waiting } = battleHud.value;
     const { turn, winner } = this._battle.state;
-    return !busy && winner === null && players[turn] === 'human';
+    return !busy && !waiting && winner === null && players[turn] === 'human' && (seat ?? turn) === turn;
   }
 
   /** Every command, from a click or from the computer, comes through here. */
   submit(command: Command) {
     const { space, state } = this._battle;
-    const refusal = battleHud.value.busy ? 'Wait.' : check(space, state, command, state.turn);
-    if (refusal) {
-      battleHud.update((hud) => ({ ...hud, hint: refusal }));
+    const { busy, seat } = battleHud.value;
+    const refusal = busy ? 'Wait.' : check(space, state, command, seat ?? state.turn);
+    if (refusal) this.hint(refusal);
+    else this._session.submit(command);
+  }
+
+  private hint(hint: string) {
+    battleHud.update((hud) => ({ ...hud, hint }));
+  }
+
+  /** The only place where the battle changes. */
+  private receive({ command }: CommandEntry<MatchCommand>) {
+    if (command.type === 'start') {
+      this.begin(command.setup);
       return;
     }
+    const { space, state } = this._battle;
+    // Every machine asks the rules, so what they forbid is ignored by all of them alike.
+    if (check(space, state, command, state.turn) !== null) return;
     const after = apply(space, state, command);
     this._battle = { space, state: after.state };
+    this._unseen.push({ events: after.events, flag: after.state.flag });
     // Without the usual context object: a test run would print it whole, tens of thousands of lines.
     Debug.log(`Applied ${JSON.stringify(command)}`);
     battleHud.update((hud) => ({ ...hud, busy: true, mode: 'move' }));
     this.refresh();
-    this.startCoroutine(this.playOut(after.events));
   }
 
-  private *playOut(events: Parameters<BattlePlayback['play']>[0]): IEnumerator {
-    if (this._playback) yield* this._playback.play(events);
-    this._playback?.plantFlag(this._battle.state.flag);
+  private begin(setup: Setup) {
+    this._battle = beginBattle(setup);
+    this._mind = new Random(setup.seed);
+    this.transform.localScale = Vector3.one.mul(EDGE / cubeSize(setup.lattice));
+    const { lattice, seed, map } = setup;
+    battleHud.update((hud) => ({ ...hud, lattice, seed, map, mode: 'move', hint: '', log: ['Round 1: Blue.'] }));
+    if (this._playback) {
+      this._playback.look = battleHud.value.look;
+      this._playback.map = mapOf(setup);
+    }
+    // Look from behind the side the player has.
+    const own = this._battle.state.units.find((unit) => unit.team === (battleHud.value.seat ?? 0));
+    this.showNow();
+    if (this.rig && own) {
+      this.rig.yaw = this.feet(own.cell).z < (ARENA.depth * EDGE) / 2 ? -20 : 160;
+      this.rig.focusOn(this.feet(own.cell));
+    }
+    this.next();
+  }
+
+  /** Shows the battle as it stands, without playing what led there. */
+  private showNow() {
+    this.stopAllCoroutines();
+    this._unseen = [];
+    this._showing = false;
+    battleHud.update((hud) => ({ ...hud, busy: false, selected: null }));
+    if (!this._playback) return;
+    this._playback.cutLayer = Number.POSITIVE_INFINITY;
+    this._playback.reset(this._battle.space, this._battle.state);
+  }
+
+  /** Shows what has not been seen yet, one command after another. */
+  private showUnseen() {
+    if (this._unseen.length > PATIENCE) {
+      this.showNow();
+      this.next();
+    } else if (!this._showing && this._unseen.length > 0) {
+      this.startCoroutine(this.playOut());
+    }
+  }
+
+  private *playOut(): IEnumerator {
+    this._showing = true;
+    for (let seen = this._unseen.shift(); seen; seen = this._unseen.shift()) {
+      if (this._playback) yield* this._playback.play(seen.events);
+      this._playback?.plantFlag(seen.flag);
+    }
+    this._showing = false;
     battleHud.update((hud) => ({ ...hud, busy: false }));
     this.next();
   }
 
   /** After a command, or at the start: hand over to whoever acts now. */
   private next() {
+    if (battleHud.value.busy) return;
     const { state } = this._battle;
-    if (state.winner === null && battleHud.value.players[state.turn] === 'computer') {
+    if (state.winner === null && !this.humanTurn) {
       battleHud.update((hud) => ({ ...hud, selected: null }));
       this.refresh();
-      this.startCoroutine(this.think());
+      if (battleHud.value.players[state.turn] === 'computer') this.startCoroutine(this.think());
       return;
     }
     const unit = this.selected;
@@ -234,6 +340,7 @@ export class BattleController extends MonoBehaviour {
   // ---- Pointing and clicking ----------------------------------------------------------------
 
   update() {
+    this.showUnseen();
     if (Input.getKeyDown(KeyCode.Tab)) this.selectNext();
     if (Input.getKeyDown(KeyCode.G)) this.setMode(battleHud.value.mode === 'grenade' ? 'move' : 'grenade');
     if (Input.getKeyDown(KeyCode.O) && this.humanTurn) this.watch();

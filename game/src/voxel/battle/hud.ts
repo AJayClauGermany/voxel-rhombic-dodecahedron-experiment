@@ -1,12 +1,10 @@
 import { type GameObject, Observable, type Vector3 } from '@synergy/engine';
 import type { KindId, Team } from '../rules/battle';
 import type { LatticeId } from '../rules/lattice';
+import type { MapId } from '../rules/match';
 import type { Look } from '../VoxelView';
 
 export type Player = 'human' | 'computer';
-
-/** The open battlefield, the keep to storm, with its door open or walled up, or what was built in the workshop. */
-export type MapId = 'arena' | 'keep' | 'sealed' | 'workshop';
 
 export interface UnitTag {
   id: number;
@@ -28,6 +26,10 @@ export interface BattleHudState {
   /** Hide what is above the selected unit, when it is under a roof. */
   openRoofs: boolean;
   players: readonly [Player, Player];
+  /** The side played on this machine, in a match with someone on another one. */
+  seat: Team | null;
+  /** The other player is not there. */
+  waiting: boolean;
   seed: number;
   turn: Team;
   round: number;
@@ -50,6 +52,8 @@ export const battleHud = new Observable<BattleHudState>({
   look: 'cubes',
   openRoofs: true,
   players: ['human', 'computer'],
+  seat: null,
+  waiting: false,
   seed: 1,
   turn: 0,
   round: 1,
