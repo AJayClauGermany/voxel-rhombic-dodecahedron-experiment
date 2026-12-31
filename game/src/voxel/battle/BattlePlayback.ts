@@ -47,6 +47,7 @@ export class BattlePlayback extends MonoBehaviour {
   private _space: Space | null = null;
   private _cells: Uint8Array = new Uint8Array(0);
   private _popup = 0;
+  private _flag: GameObject | null = null;
 
   get view(): VoxelView {
     return this._view as VoxelView;
@@ -77,6 +78,24 @@ export class BattlePlayback extends MonoBehaviour {
     popups.value = [];
     this.draw(state.cells);
     for (const unit of state.units) this.enlist(unit);
+    this.plantFlag(state.flag);
+  }
+
+  /** Puts the flag where the rules have it: it comes down when the roof does. */
+  plantFlag(cell: number | null) {
+    if (isAlive(this._flag)) destroy(this._flag);
+    this._flag = null;
+    if (cell === null) return;
+    const flag = new GameObject('Flag');
+    flag.transform.setParent((this._figures as GameObject).transform, true);
+    flag.transform.position = this.view.feet(cell);
+    const pole = glowing('Pole', PrimitiveType.Cube, '#e8e2d0', flag);
+    pole.transform.localPosition = new Vector3(0, 1, 0);
+    pole.transform.localScale = new Vector3(0.06, 2, 0.06);
+    const cloth = glowing('Cloth', PrimitiveType.Cube, '#ffd34d', flag);
+    cloth.transform.localPosition = new Vector3(0.4, 1.7, 0);
+    cloth.transform.localScale = new Vector3(0.75, 0.45, 0.04);
+    this._flag = flag;
   }
 
   private enlist(unit: Unit) {

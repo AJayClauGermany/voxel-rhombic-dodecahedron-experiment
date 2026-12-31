@@ -16,13 +16,7 @@ import { arenaSite, BOARD, edit } from '../src/voxel/rules/site';
 import { Fill } from '../src/voxel/rules/materials';
 import { Space } from '../src/voxel/rules/space';
 import { explode, settle } from '../src/voxel/rules/structure';
-
-const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
-
-function table(title: string, head: readonly string[], rows: readonly (readonly (string | number)[])[]) {
-  console.log(`\n### ${title}\n\n| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|`);
-  for (const row of rows) console.log(`| ${row.join(' | ')} |`);
-}
+import { percent, table } from './report';
 
 /** Cells that touch a cell in a whole face, only along an edge, and only at a corner. */
 function contacts(id: LatticeId): [number, number, number] {

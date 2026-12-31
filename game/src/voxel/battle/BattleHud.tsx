@@ -17,6 +17,8 @@ const MATCHES: readonly Option<Match>[] = [
 ];
 const MAPS: readonly Option<MapId>[] = [
   { id: 'arena', label: 'Arena' },
+  { id: 'keep', label: 'Storm the keep' },
+  { id: 'sealed', label: 'Keep without a door' },
   { id: 'workshop', label: 'Built in the workshop' },
 ];
 const PLAYERS: Record<Match, readonly [Player, Player]> = {
@@ -49,6 +51,7 @@ export function BattleHud() {
         <strong>{TEAM_NAMES[state.turn]}</strong>
         <span>
           Round {state.round}
+          {state.deadline !== null && ` of ${state.deadline}: ${state.turn === 0 ? 'take' : 'hold'} the flag`}
           {state.players[state.turn] === 'computer' ? ', thinking' : ''}
         </span>
       </div>
@@ -184,6 +187,12 @@ function Settings() {
             red (open to an enemy); blue is out of sight. Walls can be climbed, high ground sees over cover, and a miss
             may break what the target hides behind.
           </p>
+          {state.deadline !== null && (
+            <p>
+              Blue wins with someone at the flag when its turn begins, Red by holding out. Here you may stay hanging on
+              a wall (small tiles), but can do nothing else there.
+            </p>
+          )}
           <p className="muted">
             Right-drag orbit, wheel zoom, WASD pan. Tab next unit, G grenade, O overwatch, Enter end turn.
           </p>

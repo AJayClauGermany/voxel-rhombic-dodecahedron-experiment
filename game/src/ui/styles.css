@@ -377,6 +377,13 @@ input {
 
 .battle-settings {
   gap: 8px;
+  /* Clear of the row of orders below. */
+  max-height: calc(100vh - 200px);
+}
+
+.battle-settings input {
+  flex: none;
+  width: auto;
 }
 
 .battle-settings label {

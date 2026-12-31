@@ -17,12 +17,15 @@ import {
   type Battle,
   blastDamage,
   canStand,
+  canStop,
   canThrow,
   check,
   type Command,
   createBattle,
   cubesBetween,
   destinations,
+  type MissionId,
+  missions,
   type Shot,
   shotFrom,
   type Unit,
@@ -32,15 +35,16 @@ import {
   worldOf,
 } from '../rules/battle';
 import { chooseCommand } from '../rules/battleAi';
+import { keepAt, sealedKeepAt } from '../rules/keep';
 import { EDGE } from '../rules/lattice';
-import { isOpen, type Reach } from '../rules/movement';
+import { isClinging, isOpen, type Reach } from '../rules/movement';
 import { mapFrom } from '../rules/site';
 import { explode, settle } from '../rules/structure';
 import { type Tile, TileOverlay } from '../TileOverlay';
 import { savedSite } from '../workshop/store';
 import type { ViewHit } from '../VoxelView';
 import { BattlePlayback } from './BattlePlayback';
-import { battleHud, type BattleHudState, unitTags } from './hud';
+import { battleHud, type BattleHudState, type MapId, unitTags } from './hud';
 
 const UNSEEN = Color.fromHex('#4d8fe0');
 const COVERED = Color.fromHex('#3ccf7a');
@@ -57,11 +61,16 @@ const toneOf = (exposure: number) =>
 
 /** The chosen map. Without one from the workshop, the arena. */
 function mapFor({ map }: BattleHudState): MapAt {
+  if (map === 'keep') return keepAt;
+  if (map === 'sealed') return sealedKeepAt;
   const site = map === 'workshop' ? savedSite() : null;
   return site ? mapFrom(site) : arenaAt;
 }
 
-const newBattle = (setup: BattleHudState): Battle => createBattle(setup.lattice, setup.seed, mapFor(setup));
+const MISSIONS: Record<MapId, MissionId> = { arena: 'fight', workshop: 'fight', keep: 'assault', sealed: 'sealed' };
+
+const newBattle = (setup: BattleHudState): Battle =>
+  createBattle(setup.lattice, setup.seed, mapFor(setup), MISSIONS[setup.map]);
 
 /**
  * Runs a battle: clicks and the computer both end in `submit`, which asks the rules, and
@@ -198,6 +207,7 @@ export class BattleController extends MonoBehaviour {
 
   private *playOut(events: Parameters<BattlePlayback['play']>[0]): IEnumerator {
     if (this._playback) yield* this._playback.play(events);
+    this._playback?.plantFlag(this._battle.state.flag);
     battleHud.update((hud) => ({ ...hud, busy: false }));
     this.next();
   }
@@ -254,7 +264,9 @@ export class BattleController extends MonoBehaviour {
     if (best >= 0 || !hit || !this._playback) return best;
     const world = worldOf(this._battle.space, state);
     const usable = (cell: number) =>
-      canStand(world, cell) && (battleHud.value.mode === 'grenade' || this.canReach(cell));
+      battleHud.value.mode === 'grenade'
+        ? canStand(world, cell)
+        : canStop(this._battle.space, state, cell) && this.canReach(cell);
     return this._playback.view.openCellAt(hit, usable);
   }
 
@@ -280,7 +292,7 @@ export class BattleController extends MonoBehaviour {
     const there = unitAt(state, cell);
     if (there?.team === state.turn) this.select(there.id);
     else if (there && unit) this.submit({ type: 'shoot', unit: unit.id, target: there.id });
-    else if (unit && canStand(worldOf(space, state), cell)) this.submit({ type: 'move', unit: unit.id, to: cell });
+    else if (unit && canStop(space, state, cell)) this.submit({ type: 'move', unit: unit.id, to: cell });
   }
 
   // ---- What the player sees ------------------------------------------------------------------
@@ -325,9 +337,9 @@ export class BattleController extends MonoBehaviour {
     const tiles: Tile[] = [];
     if (unit && battleHud.value.mode === 'move') {
       for (const cell of this._reach?.costs.keys() ?? []) {
-        if (cell === unit.cell || !canStand(world, cell)) continue;
+        if (cell === unit.cell || !canStop(space, state, cell)) continue;
         const exposure = this.worstExposure(unit, cell);
-        tiles.push({ cell, color: exposure === null ? UNSEEN : toneOf(exposure) });
+        tiles.push({ cell, color: exposure === null ? UNSEEN : toneOf(exposure), small: isClinging(world, cell) });
       }
     }
     this._range?.show(space, tiles);
@@ -336,6 +348,7 @@ export class BattleController extends MonoBehaviour {
       ...hud,
       turn: state.turn,
       round: state.round,
+      deadline: state.flag === null ? null : missions.get(state.mission).rounds,
       winner: hud.busy ? null : state.winner,
       grenades: unit?.grenades ?? 0,
     }));
@@ -390,7 +403,8 @@ export class BattleController extends MonoBehaviour {
     }
     this._route?.show(space, route);
 
-    const shots = unit && unit.actions > 0 ? this.shots(unit, from) : new Map<number, Shot>();
+    const armed = unit && unit.actions > 0 && !(from >= 0 && isClinging(worldOf(space, state), from));
+    const shots = unit && armed ? this.shots(unit, from) : new Map<number, Shot>();
     if (battleHud.value.hint !== hint) battleHud.update((hud) => ({ ...hud, hint }));
     const tags = state.units.flatMap((u) => {
       const trooper = this._playback?.trooper(u.id);

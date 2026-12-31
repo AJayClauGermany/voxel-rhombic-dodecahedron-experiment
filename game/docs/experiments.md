@@ -293,3 +293,48 @@ holds exactly four cells. What one click with the small brush does to the pictur
 
 **What the template needed**: nothing. It has no save API on purpose, and its `save-load` guide was
 enough: a version number, a checked load, and a round-trip test.
+
+## 7. Storming the keep
+
+*Menu, "3. Firefight", then "Storm the keep" or "Keep without a door" under Map. The keep is in
+`game/src/voxel/rules/keep.ts`; the table comes from `bun run experiments:keep 80`.*
+
+The question: experiment 4 found that being able to climb was worth no more than on cubes. Was that the
+grid, or the map? Here six attackers must hold a flag on the roof of a keep, seven cubes up, within nine
+rounds. One keep has a door and stairs inside. The other has no way in at all.
+
+One rule was added: **climbing gear**. With it, a unit may end its move hanging on a wall, where it
+can do nothing else. Without it, a wall has to be climbed in one move, and this one is too high.
+
+| Keep | Lattice | Ways onto the roof | Won by the attackers | with someone at the flag | Rounds | Moves over the outer wall |
+|---|---|---|---|---|---|---|
+| door open, 5 guards | cubic | 4 | 5% | 5% | 4.5 | 0.0 |
+| door open, 5 guards | rhombic | 32 | 55% | 55% | 3.5 | 7.4 |
+| door open, 5 guards | rhombicHex | 33 | 20% | 20% | 3.1 | 2.3 |
+| door open, 5 guards | rhombic, no climbing gear | 32 | 0% | 0% | 3.3 | 0.0 |
+| no door, 4 guards | cubic | 0 | 13% | 0% | 6.1 | 0.0 |
+| no door, 4 guards | rhombic | 32 | 56% | 56% | 4.2 | 12.2 |
+| no door, 4 guards | rhombicHex | 33 | 100% | 100% | 3.0 | 7.8 |
+| no door, 4 guards | rhombic, no climbing gear | 32 | 0% | 0% | 3.7 | 0.0 |
+
+  (80 battles each, computer against computer; a percentage is good to about 6 points either way.
+  "Ways onto the roof" are the cells of the roof one can step onto from elsewhere.)
+
+- **It was the map.** Give height a purpose and the grid decides the battle. The guards on cubes
+  watch one staircase. On dodecahedra they have a whole wall to watch, on every side.
+- **It takes the grid and the gear.** The same squad on the same grid without gear never won.
+  That makes climbing a good thing to hand out, take away or limit in a game.
+- **A keep without a door is a level only this grid has**, with no ladder, rope or special tile.
+  On cubes nobody reached the flag in 80 battles; the 13% there were won by shooting all the guards.
+- **Read the percentages against each other, not alone.** The number of guards was chosen so
+  that `rhombic` comes out near even. With other numbers all rows move. `rhombicHex` swings
+  between 20% and 100%, so its keep would need its own balance.
+
+Cubes could be given a rule for climbing walls too. What the grid saves is having to: which
+cells are on a wall, what holds a climber up, how exposed they are and where they get over the top
+all come from the rules that were already there.
+
+**A mistake worth knowing about**: the computer first looked for the way to the flag by searching
+outwards from it. One can drop off a wall that cannot be climbed, so that search finds
+ways which do not exist the other way round. `costsTo` in `game/src/voxel/rules/movement.ts` follows every step
+backwards instead.

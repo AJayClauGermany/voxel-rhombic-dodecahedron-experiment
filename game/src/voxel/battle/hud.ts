@@ -5,8 +5,8 @@ import type { Look } from '../VoxelView';
 
 export type Player = 'human' | 'computer';
 
-/** The battlefield everyone starts with, or the one built in the workshop. */
-export type MapId = 'arena' | 'workshop';
+/** The open battlefield, the keep to storm, with its door open or walled up, or what was built in the workshop. */
+export type MapId = 'arena' | 'keep' | 'sealed' | 'workshop';
 
 export interface UnitTag {
   id: number;
@@ -31,6 +31,8 @@ export interface BattleHudState {
   seed: number;
   turn: Team;
   round: number;
+  /** Rounds in all, when there is a flag to take by then. */
+  deadline: number | null;
   winner: Team | 'draw' | null;
   /** Something is being played back: no input. */
   busy: boolean;
@@ -51,6 +53,7 @@ export const battleHud = new Observable<BattleHudState>({
   seed: 1,
   turn: 0,
   round: 1,
+  deadline: null,
   winner: null,
   busy: false,
   selected: null,

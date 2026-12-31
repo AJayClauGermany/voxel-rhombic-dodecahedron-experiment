@@ -58,7 +58,7 @@ const EXPERIMENTS: Entry[] = [
   {
     screen: 'Battle',
     title: '3. Firefight',
-    about: 'A squad battle against the computer: overwatch, grenades, climbing, falling masonry.',
+    about: 'A squad battle against the computer: overwatch, grenades, climbing, falling masonry. Or storm a keep.',
   },
   {
     screen: 'Drift',
