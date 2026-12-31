@@ -13,6 +13,7 @@ import { hostPeerGame, joinPeerGame } from './online';
  *
  *   Menu      the title screen: pick an experiment, or one of the template's samples
  *   Honeycomb experiment 1: the lattices themselves (voxel/honeycomb)
+ *   Fieldwork experiment 2: movement, sight, cover and collapse (voxel/fieldwork)
  *   Skirmish  the turn-based sample (commands)
  *   Frontier  the real-time sample (netcode), loaded through the network manager
  *   Showcase  3D, sprites and canvas UI together
@@ -22,7 +23,7 @@ import { hostPeerGame, joinPeerGame } from './online';
  * the next scene replaces the old one. (Loading another scene alone would not be enough:
  * objects spawned without `spawn(true)` survive scene loads, as in Unity.)
  */
-export type Screen = 'Menu' | 'Honeycomb' | 'Skirmish' | 'Frontier' | 'Showcase';
+export type Screen = 'Menu' | 'Honeycomb' | 'Fieldwork' | 'Skirmish' | 'Frontier' | 'Showcase';
 
 export interface FlowState {
   screen: Screen | null;
@@ -32,7 +33,7 @@ export interface FlowState {
 
 export const flow = new Observable<FlowState>({ screen: null, loading: null });
 
-export const SCREENS: readonly Screen[] = ['Menu', 'Honeycomb', 'Skirmish', 'Frontier', 'Showcase'];
+export const SCREENS: readonly Screen[] = ['Menu', 'Honeycomb', 'Fieldwork', 'Skirmish', 'Frontier', 'Showcase'];
 
 export function isScreen(name: string): name is Screen {
   return (SCREENS as readonly string[]).includes(name);

@@ -51,3 +51,86 @@ Play them at https://ajayclaugermany.github.io/voxel-rhombic-dodecahedron-experi
   call. Added as Unity has it: `mesh.colors`, with `material.vertexColors`.
 - Assigning `vertices`, `normals`, `colors` and `triangles` one after the other to a mesh that
   is on screen uploads it once per assignment. `game/src/voxel/VoxelView.ts` detaches the mesh first.
+
+## 2. Fieldwork: how does it play?
+
+`?scene=Fieldwork`. One battlefield on each lattice: a house, a watchtower, a hill, crates and
+sandbags. Walk, see how exposed every spot is, blow holes in things. The tables below come
+from `bun run experiments` (`game/experiments/measure.ts`), which is seeded.
+
+**What the 12 faces give for free**
+
+- **Steps, slopes and climbing are one rule**: *enter any open neighbour that has something
+  under it.* Cubes need separate cases for hopping up, dropping down and cutting corners
+  (compare `rhombicSteps` and `cubicSteps` in `game/src/voxel/rules/movement.ts`). Nobody wrote
+  a rule for climbing walls: next to a wall there is always a cell held up by one cell of it.
+- **Footing is a number, not a yes or no.** A cell rests on four others. Held by 4 or 3 is firm,
+  2 is balancing on a wall or wedged into a corner, 1 is clinging.
+- **Cover is graded, and high ground works by itself.** Each neighbour hides you by cos² of its
+  angle to the attacker, and on these lattices the shares always add up to exactly 1. Cubes
+  cannot tell a low wall from a high one without looking further than their neighbours;
+  dodecahedra can, because the faces above take part:
+
+| Lattice | Open: level | above | Low wall: level | above | High wall: level | above |
+|---|---|---|---|---|---|---|
+| cubic | 0% | 0% | 100% | 50% | 100% | 50% |
+| rhombic | 25% | 0% | 75% | 25% | 100% | 75% |
+
+  (Share hidden from an attacker level with you, and from one 45° above.)
+
+- **No two cells touch along an edge only.** On cubes 12 neighbours do, and every one is a
+  question: can I walk, see or leak between them? Here there is nothing to decide.
+
+| Lattice | Across a face | Only along an edge | Only at a corner |
+|---|---|---|---|
+| cubic | 6 | 12 | 8 |
+| rhombic, rhombicHex | 12 | 0 | 6 |
+
+- **Buildings are masonry.** Each cell rests on several, so load finds a way round a hole. The
+  same charges against the same house bring down about a third as much as on cubes, although
+  they break slightly more directly:
+
+| Lattice | Places to stand | of them clinging | Reachable | Cheapest way to the roof | Broken per charge | Collapsed after it |
+|---|---|---|---|---|---|---|
+| cubic | 875 | 0 | 97.7% | 24.5 | 12.1 | 5.1 |
+| rhombic | 833 | 379 | 99.9% | 17 | 15.2 | 1.8 |
+| rhombicHex | 765 | 260 | 100.0% | 18 | 18.7 | 4.6 |
+
+**What does not get better, or gets worse**
+
+- **On a flat floor `rhombic` is only a four-way grid.** Its range is a square, reaching √2
+  further towards the corners. `rhombicHex` has six ways and is much rounder. In open space
+  dodecahedra beat plain cubes, but cubes that move in all 26 directions at 1, √2 and √3 are
+  rounder than either. "All neighbours are equally far" makes rules simple, not circles round.
+
+| Way of moving | In space: mean | worst against best | On a flat floor: mean | worst against best |
+|---|---|---|---|---|
+| cubic, 6 faces | 1.50 | 1.72 | 1.27 | 1.41 |
+| cubic, 26 ways, each costs 1 | 0.83 | 1.73 | 0.90 | 1.41 |
+| cubic, 26 ways, costs 1, √2, √3 | 1.09 | 1.13 | 1.06 | 1.08 |
+| rhombic, 12 faces, each costs 1 | 1.22 | 1.41 | 1.27 | 1.41 |
+| rhombicHex, 12 faces, each costs 1 | 1.22 | 1.41 | 1.10 | 1.15 |
+
+  (Length of the path over the straight distance.)
+
+- **Sight lines still graze edges**, nearly as often as on cubes: 45% against 56% of lines
+  run exactly along an edge or corner, and for 13.5% against 16.5% it matters. The rule here
+  lets such a line pass if either side is open, and is the same in both directions.
+- **Everything has a parity.** A doorway one cube wide can be walked through at every second
+  position only, and a pillar one cube thick does not hold together. Doors, windows and pillars
+  must be two cubes wide. A level editor would have to enforce it.
+- **Walls everywhere are climbable**, whether or not the design wants it. A game that needs
+  sheer walls has to add a rule to forbid them.
+
+**Are the cubes an honest picture?** Nearly. No step ever passes through a corner that is drawn
+solid. Of straight lines between places to stand, 3.2% pass through a drawn cube and 3.1% are
+blocked where nothing is drawn. So the game must show what a shot will do, not leave the
+player to judge it by eye.
+
+**What the template needed**
+
+- The engine's `findReachable` works on this grid unchanged, but takes 1.4 ms where a search
+  over numbered cells takes 0.25 ms: every cell is a `Vector3Int` and a text key. That is
+  fine for a player's click, not for a computer player that asks hundreds of times a turn.
+- `Grid` and `Tilemap` are flat: cells have a layer, but no notion of a neighbour above. None
+  of the tile system could be used for this.

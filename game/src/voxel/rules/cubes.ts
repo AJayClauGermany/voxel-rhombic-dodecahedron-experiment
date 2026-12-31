@@ -14,6 +14,10 @@ import { OUTSIDE, Space } from './space';
  *
  * That makes floors and walls along the axes perfectly flat, with straight edges, and
  * leaves the inner corners of a room empty. White cubes are only a picture: no rule reads them.
+ *
+ * One case cannot be told from the cells: the outer corner of a crate and the inner corner
+ * of a room both have exactly three filled cells around them, one per axis. There `authored`,
+ * what the level's maker put at each cube, decides. It also gives white cubes their material.
  */
 export class CubePicture {
   /** The chessboard, in units of one cube. Scale by `EDGE` to lay it over the rhombic space. */
@@ -21,7 +25,10 @@ export class CubePicture {
   /** For each cube, its cell (black), or `OUTSIDE` (white). */
   private readonly owner: Int32Array;
 
-  constructor(readonly space: Space) {
+  constructor(
+    readonly space: Space,
+    private readonly authored: ((x: number, y: number, z: number) => number) | null = null,
+  ) {
     this.board = new Space(new Lattice('cubic'), space.width, space.depth * 2, space.layers);
     this.owner = new Int32Array(this.board.count).fill(OUTSIDE);
     for (let cell = 0; cell < space.count; cell++) {
@@ -58,7 +65,10 @@ export class CubePicture {
         if (!last || d.rise > 0) last = material;
         if (filling(board.neighbor(cube, d.opposite))) paired = true;
       }
-      if (around >= 3 && paired) cubes[cube] = last;
+      if (around < 3) continue;
+      const [x, y, z] = board.center(cube);
+      const meant = this.authored?.(x, y, z) ?? 0;
+      if (paired || meant) cubes[cube] = meant || last;
     }
     return cubes;
   }

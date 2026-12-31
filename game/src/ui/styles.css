@@ -310,12 +310,12 @@ input {
   top: 64px;
   left: 16px;
   display: grid;
-  gap: 12px;
-  width: min(19em, calc(100vw - 32px));
+  gap: 10px;
+  width: min(21em, calc(100vw - 32px));
   max-height: calc(100vh - 80px);
   overflow-y: auto;
-  padding: 14px;
-  font-size: 0.9em;
+  padding: 12px 14px;
+  font-size: 0.82em;
   line-height: 1.4;
   background: var(--panel);
   border: 1px solid var(--edge);
@@ -329,6 +329,10 @@ input {
 
 .lab h2 {
   font-size: 1.1em;
+}
+
+.lab button {
+  padding: 4px 9px;
 }
 
 .choice {

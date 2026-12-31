@@ -17,7 +17,7 @@ export interface MaterialType {
   color: string;
   /** Damage it takes to break one cell. */
   toughness: number;
-  /** How far, in cells, it holds itself up sideways from the nearest support. */
+  /** How far, in cells, it holds itself up sideways from the nearest support. 0: it is loose, and lies where it lands. */
   reach: number;
 }
 
@@ -30,5 +30,5 @@ export const MATERIALS: readonly MaterialType[] = [
   { name: 'Brick', color: '#c98a63', toughness: 3, reach: 2 },
   { name: 'Wood', color: '#b9945a', toughness: 2, reach: 3 },
   { name: 'Metal', color: '#6f8fa8', toughness: 5, reach: 5 },
-  { name: 'Rubble', color: '#a08c7c', toughness: 1, reach: 1 },
+  { name: 'Rubble', color: '#a08c7c', toughness: 1, reach: 0 },
 ];
