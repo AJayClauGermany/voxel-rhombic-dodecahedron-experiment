@@ -4,6 +4,7 @@ import { frontierOnline } from './frontier/hud';
 import { createFrontierManager, hostOnline, joinOnline, playOffline, stopPlaying } from './frontier/session';
 import { network } from './hud';
 import { reportNetwork } from './localPlay';
+import { hostBattle, joinBattle } from './voxel/battle/online';
 import { hostPeerGame, joinPeerGame } from './online';
 
 /**
@@ -94,6 +95,10 @@ export async function openScreen(screen: Screen, options: OpenOptions = {}): Pro
     throw error;
   }
   if (mine === opening) flow.value = { screen, loading: null };
+  if (screen === 'Battle' && mine === opening) {
+    if (options.host) await hostBattle({ roomCode: options.host });
+    else if (options.join) await joinBattle(options.join);
+  }
   // The Skirmish HUD needs the scene's GameController, so connect after it is up.
   if (screen === 'Skirmish' && mine === opening) {
     if (options.host) await hostPeerGame({ roomCode: options.host });
@@ -112,7 +117,7 @@ export function quitToMenu(): Promise<void> {
  */
 export function watchNetworkStatus(): void {
   network.subscribe((state) => {
-    if (flow.value.screen !== 'Skirmish') return;
+    if (flow.value.screen !== 'Skirmish' && flow.value.screen !== 'Battle') return;
     if (state.error) reportNetwork('error');
     else if (state.mode === 'connecting') reportNetwork('connecting');
     else if (state.mode === 'local') reportNetwork('offline');

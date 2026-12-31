@@ -381,7 +381,8 @@ input {
   max-height: calc(100vh - 200px);
 }
 
-.battle-settings input {
+/* The checkbox, not the room code. */
+.battle-settings label input {
   flex: none;
   width: auto;
 }

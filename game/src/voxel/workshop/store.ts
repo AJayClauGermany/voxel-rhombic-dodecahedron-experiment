@@ -4,13 +4,13 @@ const KEY = 'rhombic-voxels.workshop';
 
 /** The map being built, kept in this browser. Everything still works where nothing can be stored. */
 export function loadSite(): Site {
-  return savedSite() ?? arenaSite();
+  return fromSave(savedText()) ?? arenaSite();
 }
 
-/** The map someone has built here, or `null` if they never did. */
-export function savedSite(): Site | null {
+/** The map someone has built here as it is saved, or `null` if they never did. */
+export function savedText(): string | null {
   try {
-    return fromSave(globalThis.localStorage?.getItem(KEY) ?? null);
+    return globalThis.localStorage?.getItem(KEY) ?? null;
   } catch {
     return null;
   }

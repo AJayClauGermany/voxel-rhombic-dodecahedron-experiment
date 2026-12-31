@@ -1,11 +1,14 @@
-import { Vector3 } from '@synergy/engine';
+import { Debug, Vector3 } from '@synergy/engine';
 import { useObservable, WorldAnchor } from '@synergy/ui';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { network } from '../../hud';
 import { Choice, type Option } from '../Choice';
 import { LATTICES, LOOKS } from '../latticeOptions';
 import { ACTIONS, TEAM_NAMES, unitKinds } from '../rules/battle';
 import { BattleController } from './BattleController';
-import { battleHud, type MapId, type Player, popups, type UnitTag, unitTags } from './hud';
+import type { MapId } from '../rules/match';
+import { battleHud, type Player, popups, type UnitTag, unitTags } from './hud';
+import { hostBattle, joinBattle, testBattleInWindows } from './online';
 
 const OVERHEAD = new Vector3(0, 1.25, 0);
 
@@ -34,7 +37,12 @@ export function BattleHud() {
   const tags = useObservable(unitTags);
   const pops = useObservable(popups);
   const selected = tags.find((tag) => tag.id === state.selected);
-  const human = state.players[state.turn] === 'human' && !state.busy && state.winner === null;
+  const human =
+    state.players[state.turn] === 'human' &&
+    (state.seat ?? state.turn) === state.turn &&
+    !state.waiting &&
+    !state.busy &&
+    state.winner === null;
   return (
     <>
       {tags.map((tag) => (
@@ -53,6 +61,8 @@ export function BattleHud() {
           Round {state.round}
           {state.deadline !== null && ` of ${state.deadline}: ${state.turn === 0 ? 'take' : 'hold'} the flag`}
           {state.players[state.turn] === 'computer' ? ', thinking' : ''}
+          {state.seat !== null && !state.waiting && (state.seat === state.turn ? ': your turn' : ': the other player')}
+          {state.waiting && ', waiting for the other player'}
         </span>
       </div>
       <Settings />
@@ -60,9 +70,13 @@ export function BattleHud() {
       {state.winner !== null && (
         <div className="verdict" data-interactive data-team={state.winner === 'draw' ? undefined : state.winner}>
           <h2>{state.winner === 'draw' ? 'Nobody wins' : `${TEAM_NAMES[state.winner]} wins`}</h2>
-          <button type="button" className="primary" onClick={() => controller()?.restart({ seed: state.seed + 1 })}>
-            Next battle
-          </button>
+          {state.seat === 1 ? (
+            <span className="muted">The host begins the next battle.</span>
+          ) : (
+            <button type="button" className="primary" onClick={() => controller()?.restart({ seed: state.seed + 1 })}>
+              Next battle
+            </button>
+          )}
         </div>
       )}
       <div className="action-bar orders" data-interactive>
@@ -144,6 +158,55 @@ function Log({ lines }: { lines: readonly string[] }) {
   );
 }
 
+/** A match with someone on another machine. */
+function Online() {
+  const state = useObservable(network);
+  const [code, setCode] = useState('');
+  if (state.mode === 'connecting') return <div>Connecting…</div>;
+  if (state.mode !== 'local') {
+    return (
+      <div className="row">
+        <span>
+          Room <code>{state.roomCode}</code>
+          {state.players < 2 && ': share the code'}
+        </span>
+        <button type="button" onClick={() => controller()?.leave()}>
+          Leave
+        </button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <span className="muted">Play someone elsewhere</span>
+      {state.error && <p className="error">{state.error}</p>}
+      <form
+        className="row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (code.trim()) void joinBattle(code);
+        }}
+      >
+        <button type="button" onClick={() => void hostBattle()}>
+          Host
+        </button>
+        <input
+          value={code}
+          placeholder="Room code"
+          aria-label="Room code"
+          onInput={(event) => setCode(event.currentTarget.value)}
+        />
+        <button type="submit">Join</button>
+      </form>
+      {Debug.isDebugBuild && (
+        <button type="button" onClick={() => void testBattleInWindows()}>
+          Test in windows
+        </button>
+      )}
+    </>
+  );
+}
+
 function Settings() {
   const state = useObservable(battleHud);
   const [open, setOpen] = useState(false);
@@ -156,6 +219,7 @@ function Settings() {
       </button>
       {open && (
         <>
+          <Online />
           <Choice
             label="Grid underneath (starts a new battle)"
             options={LATTICES}
@@ -168,12 +232,14 @@ function Settings() {
             value={state.map}
             onPick={(map) => controller()?.restart({ map })}
           />
-          <Choice
-            label="Who plays (starts a new battle)"
-            options={MATCHES}
-            value={match}
-            onPick={(id) => controller()?.restart({ players: PLAYERS[id] })}
-          />
+          {state.seat === null && (
+            <Choice
+              label="Who plays (starts a new battle)"
+              options={MATCHES}
+              value={match}
+              onPick={(id) => controller()?.restart({ players: PLAYERS[id] })}
+            />
+          )}
           <label>
             <input
               type="checkbox"

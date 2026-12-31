@@ -1,8 +1,9 @@
-import { BroadcastChannelTransport, CommandSession, makeRoomCode } from '@synergy/net';
+import { CommandSession, makeRoomCode } from '@synergy/net';
 import { GameController } from './behaviours/GameController';
 import { convexUrl } from './env';
 import { network } from './hud';
-import { launch, localPlayerId, openPlayerWindow } from './localPlay';
+import { launch, openPlayerWindow } from './localPlay';
+import { connect, hostRoom, joinRoom, type RoomOptions } from './rooms';
 import type { Command } from './rules/skirmish';
 
 /**
@@ -30,45 +31,18 @@ function controller(): GameController {
   return instance;
 }
 
-async function connect(run: () => Promise<void>): Promise<void> {
-  network.update((value) => ({ ...value, mode: 'connecting', error: null }));
-  try {
-    await run();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    network.value = { mode: 'local', roomCode: null, players: 1, isHost: true, error: message };
-  }
-}
-
-export interface PeerGameOptions {
-  /** Connect windows of this browser instead of going through PeerJS. Defaults to `?net=local`. */
-  local?: boolean;
-  /** Host with this code rather than a made-up one. */
-  roomCode?: string;
-}
-
-export function hostPeerGame(options: PeerGameOptions = {}): Promise<void> {
-  const local = options.local ?? launch.net === 'local';
+export function hostPeerGame(options: RoomOptions = {}): Promise<void> {
   return connect(async () => {
-    const transport = local
-      ? await BroadcastChannelTransport.host({ prefix: PEER_PREFIX, roomCode: options.roomCode })
-      : await (
-          await import('@synergy/net/peerjs')
-        ).PeerJsTransport.host({ prefix: PEER_PREFIX, roomCode: options.roomCode });
     const game = controller();
-    const session = CommandSession.host<Command>(transport, { validate: game.validate, maxPlayers: 8 });
-    game.useSession(session, local ? 'windows' : 'p2p', transport.roomCode);
+    const room = await hostRoom<Command>(PEER_PREFIX, { validate: game.validate, maxPlayers: 8 }, options);
+    game.useSession(room.session, room.mode, room.code);
   });
 }
 
-export function joinPeerGame(code: string, options: Pick<PeerGameOptions, 'local'> = {}): Promise<void> {
-  const local = options.local ?? launch.net === 'local';
+export function joinPeerGame(code: string, options: Pick<RoomOptions, 'local'> = {}): Promise<void> {
   return connect(async () => {
-    const transport = local
-      ? await BroadcastChannelTransport.join(code, { prefix: PEER_PREFIX, id: localPlayerId() ?? undefined })
-      : await (await import('@synergy/net/peerjs')).PeerJsTransport.join(code, { prefix: PEER_PREFIX });
-    const session = CommandSession.join<Command>(transport, transport.hostId);
-    controller().useSession(session, local ? 'windows' : 'p2p', transport.roomCode);
+    const room = await joinRoom<Command>(PEER_PREFIX, code, options);
+    controller().useSession(room.session, room.mode, room.code);
   });
 }
 

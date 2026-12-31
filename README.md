@@ -23,6 +23,10 @@ export class Spinner extends MonoBehaviour {
 `Grid`/`Tilemap`: same names, same behaviour, camelCase. [docs/unity-to-synergy.md](docs/unity-to-synergy.md)
 has the full map and the handful of deliberate differences.
 
+> **This copy is an experiment**: a turn-based tactics game whose voxels are rhombic dodecahedra instead of
+> cubes. [Play it](https://ajayclaugermany.github.io/voxel-rhombic-dodecahedron-experiment/), read
+> [what we found](game/docs/findings.md), or see [every experiment](game/docs/experiments.md).
+
 ## What is in the box
 
 | | |

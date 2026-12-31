@@ -14,6 +14,7 @@ one description of a lattice, so the same code runs on three of them:
 | `rhombicHex` | the same honeycomb, tipped onto a triangular floor | 12: 3 above, 6 beside, 3 below |
 
 Play them at https://ajayclaugermany.github.io/voxel-rhombic-dodecahedron-experiment/
+The short version of what they showed is in [findings.md](findings.md).
 
 ## 1. Honeycomb: what does it look like?
 
@@ -182,34 +183,34 @@ here has a direction and a height and is rarely just "half" or "full".
 the firefight's setup shows the same players.*
 
 The question: does the grid change how a battle goes, or only how it looks? The same two
-computer players fight the same map on each lattice, 240 times per matchup. One percentage
-is good to about 3 points either way, so smaller differences mean nothing.
+computer players fight the same map on each lattice, 240 times per matchup. That pins a percentage
+down to about 6 points either way, so two of them have to be 9 apart to mean anything.
 
 | Per battle | Rounds | Shots | of them reactions | Grenades | Cells collapsed | Falls |
 |---|---|---|---|---|---|---|
-| cubic | 4.8 | 17.1 | 0.1 | 2.7 | 9.5 | 1.6 |
-| rhombic | 5.6 | 23.3 | 0.7 | 1.4 | 2.5 | 0.8 |
-| rhombicHex | 5.0 | 20.0 | 1.2 | 1.6 | 7.6 | 0.9 |
+| cubic | 4.8 | 17.1 | 0.1 | 2.7 | 8.6 | 1.6 |
+| rhombic | 5.7 | 23.3 | 0.7 | 1.4 | 2.5 | 0.8 |
+| rhombicHex | 4.9 | 18.8 | 1.1 | 1.8 | 7.8 | 1.2 |
 
 | | Mean chance to hit | Shots from 2+ cubes above | Shots at someone open | Moves that change height | Won by the side that starts | Won from the near end |
 |---|---|---|---|---|---|---|
 | cubic | 65% | 15% | 75% | 18% | 55% | 47% |
-| rhombic | 56% | 15% | 68% | 28% | 56% | 54% |
-| rhombicHex | 62% | 2% | 63% | 19% | 44% | 59% |
+| rhombic | 56% | 15% | 68% | 28% | 57% | 56% |
+| rhombicHex | 63% | 3% | 65% | 17% | 47% | 61% |
 
 What is a habit worth? The full player against one that lacks it, battles won by the full one:
 
 | Against | cubic | rhombic | rhombicHex |
 |---|---|---|---|
-| the same player | 51% | 48% | 53% |
-| one that never climbs | 57% | 55% | 55% |
-| one that ignores cover | 56% | 69% | 63% |
+| the same player | 51% | 48% | 46% |
+| one that never climbs | 57% | 55% | 47% |
+| one that ignores cover | 55% | 68% | 55% |
 
-- **Where you stand matters more.** On `rhombic`, minding cover wins 69% of battles against a
-  player that does not, and on cubes only 56%. Cover there is a matter of degree, so there is
+- **Where you stand matters more on `rhombic`.** Minding cover wins 68% of battles against a
+  player that does not, and on the other two only 55%. Cover there is a matter of degree, so there is
   nearly always a better place within reach, and shots hit less often.
 - **Height does not matter more.** Units on `rhombic` go up and down half as often again, but
-  being able to is worth no more than on cubes, a few points everywhere. Easy climbing is
+  being able to is worth no more than on cubes. Easy climbing is
   movement, not yet an advantage. A game that wants the third dimension to decide battles has
   to give it a reason: a longer sight line, a goal on a roof, enemies that come over walls.
 - **Battles are longer and hold together better.** A quarter of the rubble, half the grenades.
@@ -217,7 +218,10 @@ What is a habit worth? The full player against one that lacks it, battles won by
   layers are higher (0.82 against 0.71) and the arena, drawn in cubes, gives it uneven roofs.
   A real game should build its maps for the lattice it uses.
 - **Moving first**: three of the four units on the starting side now have one action less in
-  the first round. That leaves 44% to 56%.
+  the first round. That leaves 47% to 57%.
+
+These numbers were taken again after experiment 7 changed the computer player and forbade shooting from a
+wall. The first run agreed, except that `rhombicHex` got 63% for cover. That did not hold up.
 
 The computer player is simple: it looks one move ahead and does not work as a team. A better one
 may use height better, so read the second point as "not by itself".
@@ -317,7 +321,7 @@ can do nothing else. Without it, a wall has to be climbed in one move, and this 
 | no door, 4 guards | rhombicHex | 33 | 100% | 100% | 3.0 | 7.8 |
 | no door, 4 guards | rhombic, no climbing gear | 32 | 0% | 0% | 3.7 | 0.0 |
 
-  (80 battles each, computer against computer; a percentage is good to about 6 points either way.
+  (80 battles each, computer against computer; a percentage is pinned down to about 11 points either way.
   "Ways onto the roof" are the cells of the roof one can step onto from elsewhere.)
 
 - **It was the map.** Give height a purpose and the grid decides the battle. The guards on cubes
@@ -338,3 +342,30 @@ all come from the rules that were already there.
 outwards from it. One can drop off a wall that cannot be climbed, so that search finds
 ways which do not exist the other way round. `costsTo` in `game/src/voxel/rules/movement.ts` follows every step
 backwards instead.
+
+## 8. Two machines
+
+*Menu, "3. Firefight", then "Play someone elsewhere" in the setup: one hosts and has Blue, the other joins with the
+code and has Red. `game/src/voxel/battle/online.ts`, `game/src/voxel/rules/match.ts`.*
+
+The question is about the template: does a game with its own 3D grid still fit its multiplayer?
+
+**It fitted almost without work**, because the battle was written as the template asks: state as
+plain data, changed only by commands, with the dice inside. The rules did not change. What was new:
+
+- **The setup is a command too.** Whoever hosts sends the lattice, the seed and the map, a map built
+  in the workshop included, so that the other machine can begin the same battle.
+- **The picture runs behind the state.** Commands change the battle at once and are played back
+  afterwards. A player who falls more than three commands behind sees the present instead.
+- **Leaving is not the end.** Whoever comes back gets every command so far and carries on. If the
+  host leaves, the match is over; the template has no way round that.
+
+The tests play a match between the scene and a second machine that knows only the commands, and
+compare every cell and unit. The rules use no trigonometry, which browsers may round differently; adding,
+multiplying and square roots give the same result everywhere.
+
+**Tried**: two windows of one browser, and two separate browsers over the internet service
+PeerJS, both on one computer. Not tried: two computers behind different routers.
+
+**What the template needed**: opening a room was written into the Skirmish sample. It is now in
+`game/src/rooms.ts`, and both games use it. The Convex rooms were not connected to this game.
