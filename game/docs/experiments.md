@@ -165,7 +165,7 @@ here has a direction and a height and is rarely just "half" or "full".
 - **A step is √2 cubes long**, and half as many tiles cover the same ground. A map has to be
   about 1.4 times as wide in cubes to feel as roomy as one made of cubes.
 - **Moving first is worth a lot**, on every lattice: it won about three battles in four between
-  two computer players until half of that side got one action less in the first turn.
+  two computer players until some of that side got one action less in the first turn (section 4).
 - **Roofs hide rooms.** Whoever is selected under a roof gets it taken off, like in XCOM.
 
 **What the template needed**
@@ -175,3 +175,49 @@ here has a direction and a height and is rarely just "half" or "full".
 - On a narrow screen the turn banner sat under the Menu button. It is on the right now.
 - `Observable.update` warns when it is given the same object back, which caught a needless
   update here.
+
+## 4. Computer against itself
+
+*`bun run experiments:battles 240`, in `game/experiments/battles.ts`. No screen of its own; "Watch" in
+the firefight's setup shows the same players.*
+
+The question: does the grid change how a battle goes, or only how it looks? The same two
+computer players fight the same map on each lattice, 240 times per matchup. One percentage
+is good to about 3 points either way, so smaller differences mean nothing.
+
+| Per battle | Rounds | Shots | of them reactions | Grenades | Cells collapsed | Falls |
+|---|---|---|---|---|---|---|
+| cubic | 4.8 | 17.1 | 0.1 | 2.7 | 9.5 | 1.6 |
+| rhombic | 5.6 | 23.3 | 0.7 | 1.4 | 2.5 | 0.8 |
+| rhombicHex | 5.0 | 20.0 | 1.2 | 1.6 | 7.6 | 0.9 |
+
+| | Mean chance to hit | Shots from 2+ cubes above | Shots at someone open | Moves that change height | Won by the side that starts | Won from the near end |
+|---|---|---|---|---|---|---|
+| cubic | 65% | 15% | 75% | 18% | 55% | 47% |
+| rhombic | 56% | 15% | 68% | 28% | 56% | 54% |
+| rhombicHex | 62% | 2% | 63% | 19% | 44% | 59% |
+
+What is a habit worth? The full player against one that lacks it, battles won by the full one:
+
+| Against | cubic | rhombic | rhombicHex |
+|---|---|---|---|
+| the same player | 51% | 48% | 53% |
+| one that never climbs | 57% | 55% | 55% |
+| one that ignores cover | 56% | 69% | 63% |
+
+- **Where you stand matters more.** On `rhombic`, minding cover wins 69% of battles against a
+  player that does not, and on cubes only 56%. Cover there is a matter of degree, so there is
+  nearly always a better place within reach, and shots hit less often.
+- **Height does not matter more.** Units on `rhombic` go up and down half as often again, but
+  being able to is worth no more than on cubes, a few points everywhere. Easy climbing is
+  movement, not yet an advantage. A game that wants the third dimension to decide battles has
+  to give it a reason: a longer sight line, a goal on a roof, enemies that come over walls.
+- **Battles are longer and hold together better.** A quarter of the rubble, half the grenades.
+- **The map suits some lattices better.** On `rhombicHex` hardly anyone fires from above, probably because its
+  layers are higher (0.82 against 0.71) and the arena, drawn in cubes, gives it uneven roofs.
+  A real game should build its maps for the lattice it uses.
+- **Moving first**: three of the four units on the starting side now have one action less in
+  the first round. That leaves 44% to 56%.
+
+The computer player is simple: it looks one move ahead and does not work as a team. A better one
+may use height better, so read the second point as "not by itself".

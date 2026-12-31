@@ -119,8 +119,8 @@ export function createBattle(lattice: LatticeId, seed: number): Battle {
       const [x, z] = STARTS[(team + seed + 1) % 2]?.[index] ?? [0, 0];
       const { hp, grenades } = unitKinds.get(kind);
       const cell = fall(world, cellAtCube(world, x, 8, z));
-      // Half of the side that moves first has one action less in its first turn, which makes up for moving first.
-      const actions = team === 0 && index % 2 === 0 ? ACTIONS - 1 : ACTIONS;
+      // Three of the side that moves first have one action less in their first turn, which makes up for moving first.
+      const actions = team === 0 && index < 3 ? ACTIONS - 1 : ACTIONS;
       units.push({ id: units.length, team, kind, cell, hp, actions, grenades, watching: false });
     });
   }
