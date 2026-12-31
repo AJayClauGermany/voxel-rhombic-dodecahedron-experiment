@@ -8,12 +8,14 @@ import { buildMenuScene } from './scenes/MenuScene';
 import { buildShowcaseScene } from './scenes/ShowcaseScene';
 import { buildSkirmishScene } from './scenes/SkirmishScene';
 import { App } from './ui/App';
+import { buildFieldworkScene } from './voxel/fieldwork/scene';
 import { buildHoneycombScene } from './voxel/honeycomb/scene';
 
 // Scenes are registered by name, like Unity's "Scenes in Build" list. Frontier's scene is
 // registered by its network manager (frontier/session.ts), which loads it on every machine.
 SceneManager.register('Menu', buildMenuScene);
 SceneManager.register('Honeycomb', buildHoneycombScene);
+SceneManager.register('Fieldwork', buildFieldworkScene);
 SceneManager.register('Skirmish', buildSkirmishScene);
 SceneManager.register('Showcase', buildShowcaseScene);
 

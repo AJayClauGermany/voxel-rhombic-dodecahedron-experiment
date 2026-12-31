@@ -1,22 +1,9 @@
 import { useObservable } from '@synergy/ui';
 import { Choice, type Option } from '../Choice';
+import { LATTICES, LOOKS } from '../latticeOptions';
 import type { ExhibitId } from '../rules/exhibits';
-import type { LatticeId } from '../rules/lattice';
-import type { Look } from '../VoxelView';
 import { HoneycombLab } from './HoneycombLab';
 import { honeycomb } from './hud';
-
-const LATTICES: readonly Option<LatticeId>[] = [
-  { id: 'cubic', label: 'Cubic' },
-  { id: 'rhombic', label: 'Rhombic, square floor' },
-  { id: 'rhombicHex', label: 'Rhombic, hex floor' },
-];
-
-const LOOKS: readonly Option<Look>[] = [
-  { id: 'cell', label: 'True shape' },
-  { id: 'block', label: 'Blocks' },
-  { id: 'cubes', label: 'Cubes' },
-];
 
 const EXHIBITS: readonly Option<ExhibitId>[] = [
   { id: 'neighbours', label: 'Neighbours' },

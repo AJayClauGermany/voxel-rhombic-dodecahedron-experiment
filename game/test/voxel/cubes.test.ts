@@ -47,3 +47,15 @@ test('one cell alone is one cube, and a white cube is picked as the filled cell 
   const cell = picture.cellOf(white, [4.4, 1.5, 4.1], (c) => floor.cells[c] === 1);
   expect(space.center(cell).map((v) => Math.round(v / EDGE))).toEqual([5, 1, 4]);
 });
+
+test('a crate has all its corners when the level says so, and a room keeps its corner empty', () => {
+  const crate = (x: number, y: number, z: number) => x > 3 && x < 6 && y > 3 && y < 6 && z > 3 && z < 6;
+  const cells = (filled: (x: number, y: number, z: number) => boolean) =>
+    Uint8Array.from(space.centers, ([x, y, z]) =>
+      filled(Math.round(x / EDGE), Math.round(y / EDGE), Math.round(z / EDGE)) ? 1 : 0,
+    );
+  const count = (cubes: Uint8Array) => cubes.reduce((sum, cube) => sum + (cube ? 1 : 0), 0);
+  expect(count(picture.fill(cells(crate), () => true))).toBe(4);
+  const told = new CubePicture(space, (x, y, z) => (crate(x, y, z) ? 1 : 0));
+  expect(count(told.fill(cells(crate), () => true))).toBe(8);
+});
