@@ -1,0 +1,65 @@
+{
+  "name": "synergy-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unity-style game engine template for TypeScript, built on PlayCanvas. Clone it, build your game.",
+  "license": "BSL-1.0",
+  "workspaces": [
+    "packages/*",
+    "game"
+  ],
+  "scripts": {
+    "dev": "varlock run -- bun run scripts/dev.ts",
+    "build": "varlock run -- bun run scripts/build.ts",
+    "start": "varlock run -- bun run scripts/serve.ts",
+    "check": "bun --no-orphans scripts/check.ts",
+    "fix": "bun --no-orphans scripts/check.ts --fix",
+    "queue": "bun scripts/queue.ts",
+    "test": "bun test",
+    "coverage": "bun test --coverage",
+    "typecheck": "bun check --no-script -p tsconfig.json && bun check --no-script -p convex/tsconfig.json && bun check --no-script -p cloudflare/tsconfig.json && bun check --no-script -p .archgate/tsconfig.json",
+    "lint": "bun lint",
+    "lint:fix": "bun lint --fix",
+    "lint:project": "bun --bun fallow dead-code --quiet --unused-files --unused-exports --unused-types --unused-deps --unlisted-deps --unresolved-imports --duplicate-exports --stale-suppressions && bun --bun fallow architecture --quiet",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
+    "docs:check": "bun scripts/docs.ts",
+    "adrs": "bunx archgate@0.61.0 check",
+    "hooks": "git config core.hooksPath .githooks",
+    "rename": "bun scripts/rename.ts",
+    "screenshot": "varlock run -- bun run scripts/screenshot.ts",
+    "profile": "varlock run -- bun run scripts/profile.ts",
+    "report": "bun scripts/report.ts",
+    "logs": "bun scripts/logs.ts",
+    "backend": "convex dev",
+    "preview:local": "bun run build && varlock run -- wrangler dev",
+    "preview:deploy": "varlock run -- bun scripts/deploy.ts preview",
+    "deploy": "varlock run -- bun scripts/deploy.ts production",
+    "cloudflare:check": "varlock run -- bun scripts/deploy.ts check",
+    "cloudflare:teardown": "varlock run -- bun scripts/teardown.ts",
+    "desktop:dev": "varlock run -- bun run scripts/build.ts --outdir desktop/dist && cd desktop && bun ../node_modules/electrobun/bin/electrobun.cjs dev",
+    "desktop:build": "varlock run -- bun run scripts/build.ts --outdir desktop/dist && cd desktop && bun ../node_modules/electrobun/bin/electrobun.cjs build --env=stable",
+    "env": "varlock load"
+  },
+  "dependencies": {
+    "convex": "^1.52.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/bun": "^1.5.0",
+    "@varlock/bitwarden-plugin": "^2.0.4",
+    "bun": "1.5.0",
+    "electrobun": "2.0.6",
+    "fallow": "^3.59.1",
+    "oxc-parser": "^0.164.0",
+    "typescript": "^7.1.2",
+    "varlock": "^1.26.0",
+    "wrangler": "^4.177.0"
+  },
+  "allowScripts": {
+    "bun": true,
+    "esbuild": false,
+    "workerd": false
+  }
+}

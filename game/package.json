@@ -1,0 +1,17 @@
+{
+  "name": "game",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Your game. Everything in here is yours to change.",
+  "dependencies": {
+    "@synergy/devtools": "*",
+    "@synergy/engine": "*",
+    "@synergy/net": "*",
+    "@synergy/netcode": "*",
+    "@synergy/ui": "*",
+    "convex": "^1.52.0",
+    "peerjs": "^1.5.5",
+    "preact": "^11.3.0"
+  }
+}

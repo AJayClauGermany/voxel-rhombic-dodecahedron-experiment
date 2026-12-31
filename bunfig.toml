@@ -1,0 +1,24 @@
+# varlock loads the environment (see .env.schema), so Bun's own .env loading is turned off,
+# as varlock's Bun guide recommends: otherwise Bun could pass it values from files such as
+# .env.development. Scripts reach varlock through `varlock run --` (see package.json).
+env = false
+
+[serve.static]
+# Only variables starting with PUBLIC_ are exposed to browser code in `bun run dev`.
+# The production build applies the same rule (scripts/build.ts). Never put secrets in them.
+env = "PUBLIC_*"
+# Writes each JSX element's file and line into it (`data-source`), for the devtools'
+# feedback tool. `bun run dev` only; scripts/build.ts adds it to a `--devtools` build.
+plugins = ["./scripts/jsxSource.ts"]
+
+[fmt]
+# `bun run format` writes, `bun run check` verifies. Only source code is formatted:
+# Markdown keeps its hand-wrapped prose and tables, and JSON keeps the row layout of maps.
+# The generated files are left as their tool writes them.
+printWidth = 120
+singleQuote = true
+ignorePatterns = ["**/*.md", "**/*.json", "**/*.jsonc", "**/*.yml", "**/*.yaml", "**/*.toml", "convex/_generated/", ".archgate/rules.d.ts"]
+
+[test]
+# `bun run coverage` reports on the code under test, not on the tests.
+coverageSkipTestFiles = true

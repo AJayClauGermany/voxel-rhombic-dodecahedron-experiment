@@ -1,0 +1,102 @@
+name: Preview
+
+# A private preview of each pull request, on Cloudflare (docs/deploying.md).
+#
+#   opened / marked ready / new commits   deploys the preview "pr-<number>" and links it
+#                                         from the pull request ("View deployment")
+#   draft pull requests                   nothing: work in a draft without deploying
+#   closed or merged                      deletes the preview
+#
+# Each deploy uploads only the assets that changed to R2 and makes Cloudflare Access admit
+# exactly the people in PREVIEW_ALLOWED_EMAILS.
+#
+# The one-time setup (docs/setup.md, step 5) is these values, under Settings > Secrets and
+# variables > Actions. All of them are REPOSITORY secrets and variables, not environment ones:
+# the first job below runs outside the "preview" environment and would not see those.
+#   secret    CLOUDFLARE_API_TOKEN     Workers Scripts: Edit, Workers R2 Storage: Edit,
+#                                      Access: Apps and Policies: Edit,
+#                                      Access: Organizations, Identity Providers, and Groups: Edit
+#   secret    CLOUDFLARE_ACCOUNT_ID
+#   variable  PREVIEW_ALLOWED_EMAILS   e.g. "ada@studio.com, bob@studio.com, @studio.com"
+#   variable  PUBLIC_CONVEX_URL        optional: the production Convex deployment, for the lobby
+#   secret    PREVIEW_PASSWORD         optional fallback: one shared password, asked for only
+#                                      when PREVIEW_ALLOWED_EMAILS is empty. Access comes first
+# Until the two Cloudflare secrets exist this workflow does nothing and passes.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+
+jobs:
+  configured:
+    # Pull requests from forks cannot read the secrets, so they are skipped.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.secrets.outputs.ready }}
+    steps:
+      - id: secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Previews are off: add the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (docs/setup.md)."
+          fi
+
+  deploy:
+    needs: configured
+    if: needs.configured.outputs.ready == 'true' && github.event.action != 'closed' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    # Shows the preview's address on the pull request.
+    environment:
+      name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Build, upload changed assets, deploy, set up Access
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_ALLOWED_EMAILS: ${{ vars.PREVIEW_ALLOWED_EMAILS }}
+          # Empty unless the secret exists; the deploy then sends no password.
+          PREVIEW_PASSWORD: ${{ secrets.PREVIEW_PASSWORD }}
+          # Built into the page; empty means the game offers peer-to-peer play only.
+          PUBLIC_CONVEX_URL: ${{ vars.PUBLIC_CONVEX_URL }}
+        run: bun run preview:deploy --name "$PREVIEW_NAME"
+
+  cleanup:
+    needs: configured
+    if: needs.configured.outputs.ready == 'true' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Delete the preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        # A pull request that was only ever a draft has no preview; that is not a failure.
+        run: |
+          bunx wrangler preview delete --name "$PREVIEW_NAME" --skip-confirmation \
+            || echo "::notice::There was no preview $PREVIEW_NAME to delete."
