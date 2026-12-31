@@ -5,16 +5,14 @@ import {
   GameObject,
   type IEnumerator,
   isAlive,
-  Material,
-  MeshRenderer,
   MonoBehaviour,
   PrimitiveType,
-  Quaternion,
   Tween,
   Vector3,
   WaitForSeconds,
 } from '@synergy/engine';
 import { Debris } from '../Debris';
+import { glowing, stretch } from '../glow';
 import type { OrbitRig } from '../OrbitRig';
 import { stopAt } from '../routes';
 import { ARENA, arenaAt } from '../rules/arena';
@@ -210,32 +208,16 @@ export class BattlePlayback extends MonoBehaviour {
     }).setTarget(this.gameObject);
   }
 
-  private glowing(name: string, type: PrimitiveType, color: string): GameObject {
-    const go = GameObject.createPrimitive(type);
-    go.name = name;
-    go.transform.setParent((this._figures as GameObject).transform, true);
-    const renderer = go.getComponent(MeshRenderer);
-    if (renderer) {
-      const material = new Material();
-      material.color = Color.black;
-      material.emissionColor = Color.fromHex(color);
-      renderer.sharedMaterial = material;
-      renderer.castShadows = false;
-    }
-    return go;
-  }
-
   private tracer(from: Vector3, to: Vector3) {
-    const beam = this.glowing('Tracer', PrimitiveType.Cube, '#ffe08a');
-    const line = to.sub(from);
-    beam.transform.position = Vector3.lerp(from, to, 0.5);
-    beam.transform.rotation = Quaternion.lookRotation(line, Vector3.up);
-    beam.transform.localScale = new Vector3(0.05, 0.05, line.magnitude);
-    Tween.scale(beam.transform, new Vector3(0.001, 0.001, line.magnitude), 0.25).onComplete(() => destroy(beam));
+    const beam = glowing('Tracer', PrimitiveType.Cube, '#ffe08a', this._figures as GameObject);
+    stretch(beam, from, to, 0.05);
+    Tween.scale(beam.transform, beam.transform.localScale.withX(0.001).withY(0.001), 0.25).onComplete(() =>
+      destroy(beam),
+    );
   }
 
   private *lob(from: Vector3, to: Vector3): IEnumerator {
-    const grenade = this.glowing('Grenade', PrimitiveType.Sphere, '#3b4a35');
+    const grenade = glowing('Grenade', PrimitiveType.Sphere, '#3b4a35', this._figures as GameObject);
     grenade.transform.localScale = Vector3.one.mul(0.18);
     const height = 1 + Vector3.distance(from, to) * 0.25;
     yield Tween.to(0, 1, 0.5, (t) => {
@@ -245,7 +227,7 @@ export class BattlePlayback extends MonoBehaviour {
   }
 
   private flash(at: Vector3) {
-    const ball = this.glowing('Flash', PrimitiveType.Sphere, '#ffb347');
+    const ball = glowing('Flash', PrimitiveType.Sphere, '#ffb347', this._figures as GameObject);
     ball.transform.position = at.add(new Vector3(0, 0.3, 0));
     ball.transform.localScale = Vector3.one.mul(0.3);
     Tween.scale(ball.transform, Vector3.one.mul(3.2), 0.16)

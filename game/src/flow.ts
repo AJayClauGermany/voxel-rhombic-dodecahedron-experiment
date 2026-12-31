@@ -15,6 +15,7 @@ import { hostPeerGame, joinPeerGame } from './online';
  *   Honeycomb experiment 1: the lattices themselves (voxel/honeycomb)
  *   Fieldwork experiment 2: movement, sight, cover and collapse (voxel/fieldwork)
  *   Battle    experiment 3: a turn-based firefight on any of the lattices (voxel/battle)
+ *   Drift     experiment 5: a puzzle without gravity (voxel/drift)
  *   Skirmish  the turn-based sample (commands)
  *   Frontier  the real-time sample (netcode), loaded through the network manager
  *   Showcase  3D, sprites and canvas UI together
@@ -24,7 +25,7 @@ import { hostPeerGame, joinPeerGame } from './online';
  * the next scene replaces the old one. (Loading another scene alone would not be enough:
  * objects spawned without `spawn(true)` survive scene loads, as in Unity.)
  */
-export type Screen = 'Menu' | 'Honeycomb' | 'Fieldwork' | 'Battle' | 'Skirmish' | 'Frontier' | 'Showcase';
+export type Screen = 'Menu' | 'Honeycomb' | 'Fieldwork' | 'Battle' | 'Drift' | 'Skirmish' | 'Frontier' | 'Showcase';
 
 export interface FlowState {
   screen: Screen | null;
@@ -39,6 +40,7 @@ export const SCREENS: readonly Screen[] = [
   'Honeycomb',
   'Fieldwork',
   'Battle',
+  'Drift',
   'Skirmish',
   'Frontier',
   'Showcase',
