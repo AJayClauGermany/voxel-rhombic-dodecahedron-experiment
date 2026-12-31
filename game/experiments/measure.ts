@@ -12,6 +12,8 @@ import { footing, isOpen, isSolid, reachFrom, stepsFrom, type World } from '../s
 import { distance, dot, length, scale, sub, type Vec } from '../src/voxel/rules/polygon';
 import { lineBetween } from '../src/voxel/rules/ray';
 import { coverAgainst } from '../src/voxel/rules/sight';
+import { arenaSite, BOARD, edit } from '../src/voxel/rules/site';
+import { Fill } from '../src/voxel/rules/materials';
 import { Space } from '../src/voxel/rules/space';
 import { explode, settle } from '../src/voxel/rules/structure';
 
@@ -287,6 +289,33 @@ function searchCost(): [number, number, number] {
   return [cells, ours, engine];
 }
 
+/** What one click with the smallest brush does to the picture: how many cubes appear or vanish, all over the arena's walls. */
+function surprise(what: 'dig' | 'build'): string[] {
+  const start = arenaSite();
+  const { space, cells } = start.world;
+  const random = new Random(3);
+  const shell = space.centers.flatMap((_center, cell) => {
+    if (space.layer(cell) < GROUND) return [];
+    const [solid, open] = [isSolid(start.world, cell), isOpen(start.world, cell)];
+    const beside = space.lattice.directions.map((d) => space.neighbor(cell, d.index)).filter((next) => next >= 0);
+    if (what === 'dig') return solid && beside.some((next) => cells[next] === 0) ? [cell] : [];
+    return open && beside.some((next) => cells[next] !== 0) ? [cell] : [];
+  });
+  const counts = [0, 0, 0, 0, 0];
+  const clicks = 300;
+  let sum = 0;
+  for (let n = 0; n < clicks; n++) {
+    const cube = BOARD.indexAt(scale(space.center(random.pick(shell)), 1 / EDGE));
+    const { site } = edit(start, [cube], what === 'dig' ? Fill.Air : Fill.Brick);
+    // Without what fell down afterwards, which is no surprise.
+    const near = BOARD.lattice.directions.map((d) => BOARD.neighbor(cube, d.index));
+    const changed = [cube, ...near].filter((at) => (site.cubes[at] === 0) !== (start.cubes[at] === 0)).length;
+    sum += changed;
+    counts[Math.min(4, changed)] = (counts[Math.min(4, changed)] ?? 0) + 1;
+  }
+  return [...counts.map((count) => percent(count / clicks)), (sum / clicks).toFixed(1)];
+}
+
 /** The ways out of a cube: its 6 faces, then its 12 edges, then its 8 corners. */
 const CUBE_WAYS = [-1, 0, 1]
   .flatMap((i) => [-1, 0, 1].flatMap((j) => [-1, 0, 1].map((k) => ({ i, j, k }))))
@@ -406,4 +435,12 @@ table(
     [rocks, 'rhombic, 12 faces', ...drifting('rhombic', null, rocks)],
     [rocks, 'rhombicHex, 12 faces', ...drifting('rhombicHex', null, rocks)],
   ]),
+);
+table(
+  'One click on one cell of the arena, as cubes that change in the picture',
+  ['Click', 'None: it fell at once', '1 cube', '2', '3', '4 or more', 'Mean'],
+  [
+    ['dig', ...surprise('dig')],
+    ['build', ...surprise('build')],
+  ],
 );

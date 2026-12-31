@@ -261,3 +261,35 @@ launches as possible.
 
 **What the template needed**: `Material` has no way to draw something through what is in front of
 it, so `showThrough` in `game/src/voxel/glow.ts` reaches for PlayCanvas's `depthTest`.
+
+## 6. Workshop
+
+*Menu, "6. Workshop". `game/src/voxel/workshop`, rules in `game/src/voxel/rules/site.ts`. The table is part of `bun run experiments`.*
+
+The question: placing and removing blocks is what voxel games are about. Can a player do that
+while seeing cubes, when only every second cube is a cell of the grid? You can dig and build on
+the arena or an empty field, walk on the result, and fight on it on any lattice.
+
+Two brushes are there to compare. **One cell** is the smallest change the grid knows: one cube, and
+whichever white cubes appear or vanish with it. **A block** is two by two by two cubes, which
+holds exactly four cells. What one click with the small brush does to the picture:
+
+| Click | None: it fell at once | 1 cube | 2 | 3 | 4 or more | Mean |
+|---|---|---|---|---|---|---|
+| dig | 0.0% | 49.3% | 30.0% | 20.0% | 0.7% | 1.7 |
+| build | 1.3% | 57.0% | 37.7% | 4.0% | 0.0% | 1.4 |
+
+- **The unit to build with is the block of 2×2×2.** Blocks fit together without gaps, stand up,
+  are wide enough for doors and pillars, and on open ground show as exactly the eight cubes that
+  were asked for. So every parity problem of experiment 2 disappears for the player: they see a
+  voxel game with half-size detail on each block. Where a block meets a slope, a white cube
+  beside it may still appear.
+- **The single cell is honest and confusing.** Half the clicks change more than one cube, and two
+  cells beside each other touch only along an edge in the picture. It is a tool for the level's
+  maker, best with the true shape shown.
+- **Maps can be kept as cubes.** A map is one number per cube, and each lattice reads the cubes it
+  needs. The same save can be fought on with all three.
+- **Showing what will fall is needed.** The brush turns red where the result would not hold.
+
+**What the template needed**: nothing. It has no save API on purpose, and its `save-load` guide was
+enough: a version number, a checked load, and a round-trip test.

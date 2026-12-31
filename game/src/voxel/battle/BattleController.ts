@@ -11,7 +11,7 @@ import {
   WaitForSeconds,
 } from '@synergy/engine';
 import type { OrbitRig } from '../OrbitRig';
-import { ARENA, cubeSize } from '../rules/arena';
+import { ARENA, arenaAt, cubeSize, type MapAt } from '../rules/arena';
 import {
   apply,
   type Battle,
@@ -34,8 +34,10 @@ import {
 import { chooseCommand } from '../rules/battleAi';
 import { EDGE } from '../rules/lattice';
 import { isOpen, type Reach } from '../rules/movement';
+import { mapFrom } from '../rules/site';
 import { explode, settle } from '../rules/structure';
 import { type Tile, TileOverlay } from '../TileOverlay';
+import { savedSite } from '../workshop/store';
 import type { ViewHit } from '../VoxelView';
 import { BattlePlayback } from './BattlePlayback';
 import { battleHud, type BattleHudState, unitTags } from './hud';
@@ -53,6 +55,14 @@ const ROOM = 3;
 const toneOf = (exposure: number) =>
   exposure < 0.5 ? Color.lerp(COVERED, HALF, exposure * 2) : Color.lerp(HALF, OPEN, exposure * 2 - 1);
 
+/** The chosen map. Without one from the workshop, the arena. */
+function mapFor({ map }: BattleHudState): MapAt {
+  const site = map === 'workshop' ? savedSite() : null;
+  return site ? mapFrom(site) : arenaAt;
+}
+
+const newBattle = (setup: BattleHudState): Battle => createBattle(setup.lattice, setup.seed, mapFor(setup));
+
 /**
  * Runs a battle: clicks and the computer both end in `submit`, which asks the rules, and
  * the playback shows what they answered. The state here is always ahead of the picture.
@@ -66,7 +76,7 @@ export class BattleController extends MonoBehaviour {
   private _range: TileOverlay | null = null;
   private _route: TileOverlay | null = null;
   private _mark: TileOverlay | null = null;
-  private _battle: Battle = createBattle(battleHud.value.lattice, battleHud.value.seed);
+  private _battle: Battle = newBattle(battleHud.value);
   private _reach: Reach | null = null;
   private _pointed = -1;
   private _press = Vector3.zero;
@@ -96,16 +106,17 @@ export class BattleController extends MonoBehaviour {
     return this._battle;
   }
 
-  restart(change: Partial<Pick<BattleHudState, 'lattice' | 'seed' | 'players'>> = {}) {
+  restart(change: Partial<Pick<BattleHudState, 'lattice' | 'map' | 'seed' | 'players'>> = {}) {
     this.stopAllCoroutines();
     const setup = { ...battleHud.value, ...change };
-    this._battle = createBattle(setup.lattice, setup.seed);
+    this._battle = newBattle(setup);
     this._mind = new Random(setup.seed);
     this.transform.localScale = Vector3.one.mul(EDGE / cubeSize(setup.lattice));
     battleHud.value = { ...setup, busy: false, selected: null, mode: 'move', hint: '', log: ['Round 1: Blue.'] };
     if (!this._playback) return;
     this._playback.look = setup.look;
     this._playback.cutLayer = Number.POSITIVE_INFINITY;
+    this._playback.map = mapFor(setup);
     this._playback.reset(this._battle.space, this._battle.state);
     const [first] = this._battle.state.units;
     // Look from behind the side the player has.

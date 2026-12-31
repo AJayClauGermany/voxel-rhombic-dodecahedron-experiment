@@ -3,6 +3,7 @@ import { FrontierHud } from '../frontier/FrontierHud';
 import { flow, frontierManager, openScreen, quitToMenu, type Screen } from '../flow';
 import { BattleHud } from '../voxel/battle/BattleHud';
 import { DriftHud } from '../voxel/drift/DriftHud';
+import { WorkshopHud } from '../voxel/workshop/WorkshopHud';
 import { FieldworkHud } from '../voxel/fieldwork/FieldworkHud';
 import { HoneycombHud } from '../voxel/honeycomb/HoneycombHud';
 import { Hud } from './Hud';
@@ -20,6 +21,7 @@ export function App() {
       {state.screen === 'Fieldwork' && <FieldworkHud />}
       {state.screen === 'Battle' && <BattleHud />}
       {state.screen === 'Drift' && <DriftHud />}
+      {state.screen === 'Workshop' && <WorkshopHud />}
       {state.screen === 'Skirmish' && <Hud />}
       {state.screen === 'Frontier' && <FrontierHud manager={frontierManager()} />}
       {state.screen !== null && state.screen !== 'Menu' && (
@@ -62,6 +64,11 @@ const EXPERIMENTS: Entry[] = [
     screen: 'Drift',
     title: '5. Drift',
     about: 'A puzzle without gravity: launch from rock to rock, along twelve directions instead of six.',
+  },
+  {
+    screen: 'Workshop',
+    title: '6. Workshop',
+    about: 'Dig and build with cubes on a grid of dodecahedra, walk on it, and fight on it.',
   },
 ];
 

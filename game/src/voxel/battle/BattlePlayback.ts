@@ -15,7 +15,7 @@ import { Debris } from '../Debris';
 import { glowing, stretch } from '../glow';
 import type { OrbitRig } from '../OrbitRig';
 import { stopAt } from '../routes';
-import { ARENA, arenaAt } from '../rules/arena';
+import { ARENA, arenaAt, type MapAt } from '../rules/arena';
 import { type BattleEvent, type BattleState, type KindId, TEAM_NAMES, type Unit, unitKinds } from '../rules/battle';
 import { EDGE } from '../rules/lattice';
 import type { Space } from '../rules/space';
@@ -37,6 +37,8 @@ export class BattlePlayback extends MonoBehaviour {
   rig: OrbitRig | null = null;
   look: Look = 'cubes';
   cutLayer = Number.POSITIVE_INFINITY;
+  /** What the map's maker put at each cube. */
+  map: MapAt = arenaAt;
 
   private _view: VoxelView | null = null;
   private _figures: GameObject | null = null;
@@ -56,7 +58,7 @@ export class BattlePlayback extends MonoBehaviour {
 
   awake() {
     this._view = this.gameObject.addComponent(VoxelView);
-    this._view.authored = arenaAt;
+    this._view.authored = (x, y, z) => this.map(x, y, z);
     // Beside the world and not in it: the world may be scaled, people are not.
     this._figures = new GameObject('Figures');
   }

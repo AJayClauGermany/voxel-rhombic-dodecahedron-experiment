@@ -5,6 +5,9 @@ import type { Look } from '../VoxelView';
 
 export type Player = 'human' | 'computer';
 
+/** The battlefield everyone starts with, or the one built in the workshop. */
+export type MapId = 'arena' | 'workshop';
+
 export interface UnitTag {
   id: number;
   team: Team;
@@ -20,6 +23,7 @@ export interface UnitTag {
 
 export interface BattleHudState {
   lattice: LatticeId;
+  map: MapId;
   look: Look;
   /** Hide what is above the selected unit, when it is under a roof. */
   openRoofs: boolean;
@@ -40,6 +44,7 @@ export interface BattleHudState {
 
 export const battleHud = new Observable<BattleHudState>({
   lattice: 'rhombic',
+  map: 'arena',
   look: 'cubes',
   openRoofs: true,
   players: ['human', 'computer'],
