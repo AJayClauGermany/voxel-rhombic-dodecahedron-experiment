@@ -5,7 +5,7 @@ import { Choice, type Option } from '../Choice';
 import { LATTICES, LOOKS } from '../latticeOptions';
 import { ACTIONS, TEAM_NAMES, unitKinds } from '../rules/battle';
 import { BattleController } from './BattleController';
-import { battleHud, type Player, popups, type UnitTag, unitTags } from './hud';
+import { battleHud, type MapId, type Player, popups, type UnitTag, unitTags } from './hud';
 
 const OVERHEAD = new Vector3(0, 1.25, 0);
 
@@ -14,6 +14,10 @@ const MATCHES: readonly Option<Match>[] = [
   { id: 'solo', label: 'Against the computer' },
   { id: 'hotseat', label: 'Two players here' },
   { id: 'watch', label: 'Watch' },
+];
+const MAPS: readonly Option<MapId>[] = [
+  { id: 'arena', label: 'Arena' },
+  { id: 'workshop', label: 'Built in the workshop' },
 ];
 const PLAYERS: Record<Match, readonly [Player, Player]> = {
   solo: ['human', 'computer'],
@@ -154,6 +158,12 @@ function Settings() {
             options={LATTICES}
             value={state.lattice}
             onPick={(lattice) => controller()?.restart({ lattice })}
+          />
+          <Choice
+            label="Map (starts a new battle)"
+            options={MAPS}
+            value={state.map}
+            onPick={(map) => controller()?.restart({ map })}
           />
           <Choice
             label="Who plays (starts a new battle)"

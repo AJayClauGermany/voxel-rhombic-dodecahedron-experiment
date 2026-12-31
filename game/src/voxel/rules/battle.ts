@@ -1,6 +1,6 @@
 import { Catalog } from '@synergy/engine/data';
 import { Random } from '@synergy/engine/math';
-import { cellAtCube, createArena, cubeSize } from './arena';
+import { arenaAt, cellAtCube, createArena, cubeSize, type MapAt } from './arena';
 import type { LatticeId } from './lattice';
 import { Fill, type MaterialType, MATERIALS } from './materials';
 import { fall, footing, isClinging, isOpen, isSolid, type Reach, reachFrom, type World } from './movement';
@@ -111,8 +111,9 @@ export interface Battle {
   readonly state: BattleState;
 }
 
-export function createBattle(lattice: LatticeId, seed: number): Battle {
-  const world = createArena(lattice);
+export function createBattle(lattice: LatticeId, seed: number, map: MapAt = arenaAt): Battle {
+  // What a map leaves hanging in the air has come down before anyone arrives.
+  const { world } = settle(createArena(lattice, map));
   const units: Unit[] = [];
   for (const team of [0, 1] as const) {
     SQUAD.forEach((kind, index) => {

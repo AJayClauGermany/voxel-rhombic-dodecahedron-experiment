@@ -73,13 +73,16 @@ export function arenaAt(x: number, y: number, z: number): FillId {
 /** How many world units one cube of the arena is on a lattice. Cubic cells are one unit wide already. */
 export const cubeSize = (id: LatticeId): number => (id === 'cubic' ? 1 : EDGE);
 
-/** The battlefield on a lattice. On `rhombic` every second cube is a cell; on `cubic` every one is. */
-export function createArena(id: LatticeId): World {
+/** What is at each cube of a battlefield: `arenaAt`, or a map someone built (`site.ts`). */
+export type MapAt = (x: number, y: number, z: number) => FillId;
+
+/** A battlefield on a lattice. On `rhombic` every second cube is a cell; on `cubic` every one is. */
+export function createArena(id: LatticeId, at: MapAt = arenaAt): World {
   const lattice = new Lattice(id);
   const size = cubeSize(id);
   const space = Space.covering(lattice, [ARENA.width * size, ARENA.height * size, ARENA.depth * size]);
   const cells = Uint8Array.from(space.centers, ([x, y, z]) =>
-    arenaAt(Math.round(x / size), Math.round(y / size), Math.round(z / size)),
+    at(Math.round(x / size), Math.round(y / size), Math.round(z / size)),
   );
   return { space, cells };
 }
