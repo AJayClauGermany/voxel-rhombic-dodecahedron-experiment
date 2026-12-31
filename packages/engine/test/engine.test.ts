@@ -928,6 +928,25 @@ describe('Rendering components', () => {
     expect(mesh.bounds.size.equals(new Vector3(1, 1, 0), 1e-4)).toBe(true);
   });
 
+  test('vertex colours reach the GPU mesh as bytes, are copied like the other arrays, and need the material', () => {
+    const mesh = new Mesh();
+    mesh.vertices = [new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 1, 0)];
+    mesh.triangles = [0, 1, 2];
+    mesh.colors = [Color.red, new Color(0, 0.5, 2, 1), Color.white];
+    mesh.colors.pop();
+    expect(mesh.colors).toHaveLength(3);
+    const go = new GameObject('Tri', MeshFilter, MeshRenderer);
+    (go.getComponent(MeshFilter) as MeshFilter).sharedMesh = mesh;
+    const read: number[] = [];
+    go.entity.render?.meshInstances[0]?.mesh?.getColors(read);
+    expect(read).toEqual([255, 0, 0, 255, 0, 128, 255, 255, 255, 255, 255, 255]);
+
+    const material = new Material();
+    expect(material.vertexColors).toBe(false);
+    material.vertexColors = true;
+    expect(new Material(material).vertexColors).toBe(true);
+  });
+
   test('raw PlayCanvas entities can be adopted as GameObjects', () => {
     const cube = GameObject.createPrimitive(PrimitiveType.Cube);
     const raw = cube.entity.clone();

@@ -11,7 +11,8 @@ import { hostPeerGame, joinPeerGame } from './online';
  * HUD drawn over it; `App` (the one HUD root, mounted once at boot) reads `flow` and draws
  * the matching HUD, with a loading overlay while a scene loads.
  *
- *   Menu      the title screen: pick a game
+ *   Menu      the title screen: pick an experiment, or one of the template's samples
+ *   Honeycomb experiment 1: the lattices themselves (voxel/honeycomb)
  *   Skirmish  the turn-based sample (commands)
  *   Frontier  the real-time sample (netcode), loaded through the network manager
  *   Showcase  3D, sprites and canvas UI together
@@ -21,7 +22,7 @@ import { hostPeerGame, joinPeerGame } from './online';
  * the next scene replaces the old one. (Loading another scene alone would not be enough:
  * objects spawned without `spawn(true)` survive scene loads, as in Unity.)
  */
-export type Screen = 'Menu' | 'Skirmish' | 'Frontier' | 'Showcase';
+export type Screen = 'Menu' | 'Honeycomb' | 'Skirmish' | 'Frontier' | 'Showcase';
 
 export interface FlowState {
   screen: Screen | null;
@@ -31,7 +32,7 @@ export interface FlowState {
 
 export const flow = new Observable<FlowState>({ screen: null, loading: null });
 
-export const SCREENS: readonly Screen[] = ['Menu', 'Skirmish', 'Frontier', 'Showcase'];
+export const SCREENS: readonly Screen[] = ['Menu', 'Honeycomb', 'Skirmish', 'Frontier', 'Showcase'];
 
 export function isScreen(name: string): name is Screen {
   return (SCREENS as readonly string[]).includes(name);

@@ -1,6 +1,7 @@
 import { useObservable } from '@synergy/ui';
 import { FrontierHud } from '../frontier/FrontierHud';
 import { flow, frontierManager, openScreen, quitToMenu, type Screen } from '../flow';
+import { HoneycombHud } from '../voxel/honeycomb/HoneycombHud';
 import { Hud } from './Hud';
 
 /**
@@ -12,6 +13,7 @@ export function App() {
   return (
     <>
       {state.screen === 'Menu' && <MenuScreen />}
+      {state.screen === 'Honeycomb' && <HoneycombHud />}
       {state.screen === 'Skirmish' && <Hud />}
       {state.screen === 'Frontier' && <FrontierHud manager={frontierManager()} />}
       {state.screen !== null && state.screen !== 'Menu' && (
@@ -28,7 +30,21 @@ export function App() {
   );
 }
 
-const GAMES: { screen: Screen; title: string; about: string }[] = [
+interface Entry {
+  screen: Screen;
+  title: string;
+  about: string;
+}
+
+const EXPERIMENTS: Entry[] = [
+  {
+    screen: 'Honeycomb',
+    title: '1. Honeycomb',
+    about: 'Cubes against rhombic dodecahedra: neighbours, hills, walls, and how to draw them.',
+  },
+];
+
+const SAMPLES: Entry[] = [
   { screen: 'Skirmish', title: 'Skirmish', about: 'Turn-based tactics on a hex board. Commands, hot-seat or online.' },
   {
     screen: 'Frontier',
@@ -41,13 +57,26 @@ const GAMES: { screen: Screen; title: string; about: string }[] = [
 function MenuScreen() {
   return (
     <div className="menu" data-interactive>
-      <h1>Synergy</h1>
-      {GAMES.map((game) => (
-        <button key={game.screen} type="button" onClick={() => void openScreen(game.screen)}>
-          <strong>{game.title}</strong>
-          <span>{game.about}</span>
+      <h1>Rhombic Voxels</h1>
+      <p className="muted">
+        What if a tactics game's voxels were not cubes underneath? Each entry is one experiment, playable on its own.
+      </p>
+      <Entries of={EXPERIMENTS} />
+      <h2>Template samples</h2>
+      <Entries of={SAMPLES} />
+    </div>
+  );
+}
+
+function Entries({ of }: { of: readonly Entry[] }) {
+  return (
+    <>
+      {of.map((entry) => (
+        <button key={entry.screen} type="button" onClick={() => void openScreen(entry.screen)}>
+          <strong>{entry.title}</strong>
+          <span>{entry.about}</span>
         </button>
       ))}
-    </div>
+    </>
   );
 }
