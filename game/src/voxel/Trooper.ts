@@ -19,6 +19,18 @@ export interface Stop {
   wall: Vector3 | null;
 }
 
+/** What sets one kind of trooper apart at a glance. */
+export interface Build {
+  /** Overall size. */
+  scale: number;
+  /** How wide the body is. */
+  bulk: number;
+  /** Length of the rifle. */
+  barrel: number;
+}
+
+const PLAIN: Build = { scale: 1, bulk: 1, barrel: 1 };
+
 const PARTS: readonly [name: string, position: Vector3, size: Vector3, team: boolean][] = [
   ['Left leg', new Vector3(-0.1, 0.2, 0), new Vector3(0.14, 0.4, 0.17), false],
   ['Right leg', new Vector3(0.1, 0.2, 0), new Vector3(0.14, 0.4, 0.17), false],
@@ -36,12 +48,15 @@ export class Trooper extends MonoBehaviour {
 
   private _body: GameObject | null = null;
   private _materials: Material[] = [];
+  /** Where the body rests on its feet: forward against the wall while climbing. */
+  private _rest = Vector3.zero;
 
-  static create(name: string, color: Color, parent: GameObject): Trooper {
+  static create(name: string, color: Color, parent: GameObject, build: Build = PLAIN): Trooper {
     const go = new GameObject(name);
     go.transform.setParent(parent.transform, true);
     const trooper = go.addComponent(Trooper);
     trooper.paint(color);
+    trooper.shape(build);
     return trooper;
   }
 
@@ -67,6 +82,34 @@ export class Trooper extends MonoBehaviour {
   paint(color: Color) {
     const [uniform] = this._materials;
     if (uniform) uniform.color = color;
+  }
+
+  private shape({ scale, bulk, barrel }: Build) {
+    if (!this._body) return;
+    this._body.transform.localScale = new Vector3(scale * bulk, scale, scale);
+    const rifle = this._body.transform.find('Rifle');
+    if (!rifle) return;
+    const { localPosition, localScale } = rifle;
+    rifle.localScale = localScale.withZ(localScale.z * barrel);
+    rifle.localPosition = localPosition.withZ(localPosition.z * barrel);
+  }
+
+  /** Falls over and is gone. */
+  *die(): IEnumerator {
+    const from = this.transform.rotation;
+    const down = from.mul(Quaternion.euler(-88, 0, 0));
+    yield Tween.to(0, 1, 0.35, (t) => {
+      this.transform.rotation = Quaternion.slerp(from, down, t);
+    })
+      .setEase(Ease.InQuad)
+      .setTarget(this.gameObject);
+    yield Tween.scale(this.transform, new Vector3(0.01, 0.01, 0.01), 0.25);
+  }
+
+  /** Drops to a stop below. */
+  *drop(stop: Stop): IEnumerator {
+    this.lean(stop.wall);
+    yield Tween.move(this.transform, stop.at, 0.3).setEase(Ease.InQuad);
   }
 
   place(stop: Stop) {
@@ -101,9 +144,8 @@ export class Trooper extends MonoBehaviour {
     if (!this._body) return;
     const body = this._body.transform;
     Tween.kill(this._body);
-    const rest = body.localPosition;
-    body.localPosition = rest.add(new Vector3(0, 0, -strength));
-    Tween.moveLocal(body, rest, 0.22).setEase(Ease.OutCubic);
+    body.localPosition = this._rest.add(new Vector3(0, 0, -strength));
+    Tween.moveLocal(body, this._rest, 0.22).setEase(Ease.OutCubic);
   }
 
   /** Hangs the body against a wall, or stands it up again. */
@@ -111,6 +153,7 @@ export class Trooper extends MonoBehaviour {
     if (!this._body) return;
     Tween.kill(this._body);
     if (wall) this.transform.rotation = Quaternion.lookRotation(wall, Vector3.up);
-    this._body.transform.localPosition = new Vector3(0, 0, wall ? 0.12 : 0);
+    this._rest = new Vector3(0, 0, wall ? 0.12 : 0);
+    this._body.transform.localPosition = this._rest;
   }
 }

@@ -134,3 +134,44 @@ player to judge it by eye.
   fine for a player's click, not for a computer player that asks hundreds of times a turn.
 - `Grid` and `Tilemap` are flat: cells have a layer, but no notion of a neighbour above. None
   of the tile system could be used for this.
+
+## 3. Firefight
+
+*Menu, "3. Firefight". `game/src/voxel/battle`, rules in `game/src/voxel/rules/battle.ts` and `battleAi.ts`.*
+
+The question: do the systems of experiment 2 add up to a game? Two squads of four (scout,
+rifleman, heavy, marksman), two actions each, with shots, grenades, overwatch, falling
+masonry and a computer opponent. Every rule is the same on every lattice, and all distances
+are given in cubes, so the grid underneath can be swapped with one button and compared.
+
+Tiles show the worst that an enemy in sight could do to someone there: green is well covered,
+red is open, blue is out of sight. That one picture replaces XCOM's shields, because cover
+here has a direction and a height and is rarely just "half" or "full".
+
+**What works**
+
+- **The rules stayed small.** There is no rule for climbing, flanking, shooting from above,
+  or which wall protects from where. They all come out of "neighbour with something under it"
+  and "how much of the twelve faces towards the shooter is solid". On cubes, one extra rule was
+  needed: a wall one cube high has to be declared half cover, or it hides a unit completely.
+- **The world is part of the fight.** A miss may break what the target hides behind, and a
+  grenade takes the floor from under a marksman on a roof.
+- **Nobody has to know about the grid.** With the cubes look it plays as a normal voxel tactics
+  game. What gives the grid away is that only every second cube is a place to stand, so the
+  tiles are turned by 45° against the cubes.
+
+**What needs care**
+
+- **A step is √2 cubes long**, and half as many tiles cover the same ground. A map has to be
+  about 1.4 times as wide in cubes to feel as roomy as one made of cubes.
+- **Moving first is worth a lot**, on every lattice: it won about three battles in four between
+  two computer players until half of that side got one action less in the first turn.
+- **Roofs hide rooms.** Whoever is selected under a roof gets it taken off, like in XCOM.
+
+**What the template needed**
+
+- `Debug.log(message, this.gameObject)` is what the guide recommends, but in a headless test
+  it prints the whole object, over 20,000 lines here. A test that logs should leave it out.
+- On a narrow screen the turn banner sat under the Menu button. It is on the right now.
+- `Observable.update` warns when it is given the same object back, which caught a needless
+  update here.
