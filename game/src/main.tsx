@@ -8,6 +8,7 @@ import { buildMenuScene } from './scenes/MenuScene';
 import { buildShowcaseScene } from './scenes/ShowcaseScene';
 import { buildSkirmishScene } from './scenes/SkirmishScene';
 import { App } from './ui/App';
+import { buildBattleScene } from './voxel/battle/scene';
 import { buildFieldworkScene } from './voxel/fieldwork/scene';
 import { buildHoneycombScene } from './voxel/honeycomb/scene';
 
@@ -16,6 +17,7 @@ import { buildHoneycombScene } from './voxel/honeycomb/scene';
 SceneManager.register('Menu', buildMenuScene);
 SceneManager.register('Honeycomb', buildHoneycombScene);
 SceneManager.register('Fieldwork', buildFieldworkScene);
+SceneManager.register('Battle', buildBattleScene);
 SceneManager.register('Skirmish', buildSkirmishScene);
 SceneManager.register('Showcase', buildShowcaseScene);
 

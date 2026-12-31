@@ -1,6 +1,7 @@
 import { useObservable } from '@synergy/ui';
 import { FrontierHud } from '../frontier/FrontierHud';
 import { flow, frontierManager, openScreen, quitToMenu, type Screen } from '../flow';
+import { BattleHud } from '../voxel/battle/BattleHud';
 import { FieldworkHud } from '../voxel/fieldwork/FieldworkHud';
 import { HoneycombHud } from '../voxel/honeycomb/HoneycombHud';
 import { Hud } from './Hud';
@@ -16,6 +17,7 @@ export function App() {
       {state.screen === 'Menu' && <MenuScreen />}
       {state.screen === 'Honeycomb' && <HoneycombHud />}
       {state.screen === 'Fieldwork' && <FieldworkHud />}
+      {state.screen === 'Battle' && <BattleHud />}
       {state.screen === 'Skirmish' && <Hud />}
       {state.screen === 'Frontier' && <FrontierHud manager={frontierManager()} />}
       {state.screen !== null && state.screen !== 'Menu' && (
@@ -48,6 +50,11 @@ const EXPERIMENTS: Entry[] = [
     screen: 'Fieldwork',
     title: '2. Fieldwork',
     about: 'Walk, climb, look, take cover and blow holes in a battlefield, on each lattice.',
+  },
+  {
+    screen: 'Battle',
+    title: '3. Firefight',
+    about: 'A squad battle against the computer: overwatch, grenades, climbing, falling masonry.',
   },
 ];
 
